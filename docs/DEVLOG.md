@@ -2,6 +2,20 @@
 
 Newest first. One entry per working session or logical change. Records what changed in each session.
 
+## 2026-12-03 — Structured PDF upgrade report
+- Commit: uncommitted
+- Changed: src/tminus/report/pdf.py
+- Why: make PDF reports useful for developers, technical managers and migration teams while preserving every rule, location, code snippet, context and reference.
+- Tests: 310 passed; ruff check and format check clean; mypy clean. Rendered and visually inspected all pages of a generated A4 PDF.
+- Open: scanner version is omitted from the PDF until the separate CLI/package version mismatch is resolved.
+
+## 2026-12-03 — Clearer terminal scan report
+- Commit: uncommitted
+- Changed: src/tminus/report/render.py, tests/test_baseline.py
+- Why: make large scan results easier to read without hiding rule IDs, locations, source snippets, context or suggested actions.
+- Tests: 310 passed; ruff check and format check clean; mypy clean.
+- Open: none.
+
 ## 2026-11-24 — v1.0.1 documentation alignment
 - Commit: uncommitted
 - Changed: CHANGELOG.md, AGENTS.md, docs/{architecture,DECISIONS,gap-analysis,releasing,roadmap,source-verification,stages,v16-change-catalog}.md, src/tminus/rules/v16/v16-removed-python-stdlib.yaml

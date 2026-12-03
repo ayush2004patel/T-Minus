@@ -211,8 +211,8 @@ def test_text_report_shows_the_grouped_summary() -> None:
     result = ScanResult(findings=[_finding(), _finding(category="quiet", severity="warning")])
     text = render_text(result, "v16")
     assert "Summary: 1 error, 1 warning" in text
-    assert "by stage:    T-30: 1 error, 1 warning" in text
-    assert "by category: 1 loud, 1 quiet" in text
+    assert "Stage:    T-30: 1 error, 1 warning" in text
+    assert "Category: 1 loud, 1 quiet" in text
 
 
 def test_text_report_groups_by_rule_and_keeps_technical_evidence() -> None:
@@ -225,20 +225,20 @@ def test_text_report_groups_by_rule_and_keeps_technical_evidence() -> None:
         ]
     )
     text = render_text(result, "v16", app_name="my_app")
-    assert "T-MINUS scan report" in text
+    assert "T-MINUS | Upgrade-readiness report" in text
     assert "Application: my_app" in text
-    assert "Result: ACTION REQUIRED" in text
-    assert "What to do next:" in text
-    assert "Errors (2)" in text
-    assert "r1 (2 location(s))" in text
-    assert "Status: ACTION REQUIRED • Rule: r1 • [loud, T-30]" in text
+    assert "RESULT: ACTION REQUIRED" in text
+    assert "Next steps" in text
+    assert "ERRORS  2" in text
+    assert "[1] r1 — 2 locations" in text
+    assert "Rule: r1  |  Classification: loud  |  Stage: T-30" in text
     assert "api.py:7" in text
     assert "web.py:12" in text
-    assert "Code: import imp" in text
-    assert "Why it matters: m" in text
-    assert "Technical context: called by hooks.py" in text
-    assert "Suggested action: r" in text
-    assert "Warnings (1)" in text
+    assert "code: import imp" in text
+    assert "Risk: m" in text
+    assert "context: called by hooks.py" in text
+    assert "Review: r" in text
+    assert "WARNINGS  1" in text
 
 
 def test_text_report_coloring_is_opt_in() -> None:
