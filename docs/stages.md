@@ -21,9 +21,9 @@ removed fields and DocTypes, and app packaging. Site data, saved code, customisa
 environment checks and migration execution belong to later stages.
 
 ## T-14 checks
-- Available now: invalid JSON in `item_tax_rate` across sales and purchase item tables; row counts for Blog Post, Newsletter, Energy Point Log, S3 Backup Settings, Dropbox Settings, and Transaction Log; and static-rule checks of saved Server and Client Scripts.
+- Available now: invalid JSON in `item_tax_rate` across sales and purchase item tables; row counts for Blog Post, Newsletter, Energy Point Log, S3 Backup Settings, Dropbox Settings, and Transaction Log; static-rule checks of saved Server and Client Scripts; and Custom Fields that collide with DocType fields read from supplied v16 source folders.
 - The command requires `--restored-copy`, reads connection settings from `site_config.json`, and issues only fixed `SELECT` queries through the MariaDB client.
-- Planned after source verification: target-standard-field clashes, Repost Allowed Types, ISO country values, and holiday-list assignments.
+- Planned after source verification: Repost Allowed Types, ISO country values, and holiday-list assignments.
 - Whether data of removed DocTypes survives migrate is disputed between sources; treat any non-zero count as at risk until T-7 proves otherwise.
 
 ## T-7 log classification

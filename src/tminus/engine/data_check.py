@@ -157,20 +157,25 @@ def _table_name(doctype: str) -> str:
     return "`tab" + doctype.replace("`", "``") + "`"
 
 
-def check_site_data(database: Database, rules: Iterable[Rule]) -> ScanResult:
+def check_site_data(
+    database: Database, rules: Iterable[Rule], target_apps: Iterable[Path] = ()
+) -> ScanResult:
     """Run every available T-14 rule and scan code stored in the site database."""
     findings: list[Finding] = []
     skipped: list[str] = []
     checked = 0
     rule_list = list(rules)
+    target_fields = _target_fields(target_apps)
     for rule in rule_list:
         match = rule.match
         if not isinstance(match, DataCheckMatch):
             continue
         if match.check == "invalid_item_tax_json":
             result, count, notes = _invalid_item_tax_json(database, rule)
-        else:
+        elif match.check == "removed_doctype_rows":
             result, count, notes = _removed_doctype_rows(database, rule, match.names)
+        else:
+            result, count, notes = _custom_field_collisions(database, rule, target_fields)
         findings.extend(result)
         checked += count
         skipped.extend(notes)
@@ -184,6 +189,54 @@ def check_site_data(database: Database, rules: Iterable[Rule]) -> ScanResult:
         files_scanned=checked,
         check_kind="data",
     )
+
+
+def _target_fields(target_apps: Iterable[Path]) -> set[tuple[str, str]]:
+    """Read standard DocType field names from supplied local v16 app source folders."""
+    fields: set[tuple[str, str]] = set()
+    for app in target_apps:
+        if not app.is_dir():
+            raise DataCheckError(f"target app source folder not found: {app}")
+        for path in app.rglob("*.json"):
+            try:
+                document = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                continue
+            doctype = document.get("name") if document.get("doctype") == "DocType" else None
+            definitions = document.get("fields")
+            if not isinstance(doctype, str) or not isinstance(definitions, list):
+                continue
+            for definition in definitions:
+                if isinstance(definition, dict) and isinstance(definition.get("fieldname"), str):
+                    fields.add((doctype, definition["fieldname"]))
+    return fields
+
+
+def _custom_field_collisions(
+    database: Database, rule: Rule, target_fields: set[tuple[str, str]]
+) -> tuple[list[Finding], int, list[str]]:
+    """Find site Custom Fields that duplicate standard fields in supplied v16 sources."""
+    if not target_fields:
+        return [], 0, ["database: custom-field check needs at least one --target-app v16 source"]
+    if not database.table_exists("Custom Field"):
+        return [], 0, ["database: tabCustom Field is not installed"]
+    findings: list[Finding] = []
+    query = (
+        "SELECT name, dt, fieldname FROM `tabCustom Field` "
+        "WHERE fieldname IS NOT NULL AND fieldname != ''"
+    )
+    for name, doctype, fieldname in database.rows(query):
+        if (doctype, fieldname) in target_fields:
+            findings.append(
+                Finding.from_rule(
+                    rule,
+                    "database:tabCustom Field",
+                    1,
+                    f"{doctype}.{fieldname} ({name})",
+                    f"Custom Field: {name}; target standard field: {doctype}.{fieldname}",
+                )
+            )
+    return findings, 1, []
 
 
 def _invalid_item_tax_json(database: Database, rule: Rule) -> tuple[list[Finding], int, list[str]]:

@@ -101,7 +101,7 @@ class DataCheckMatch(StrictModel):
     """A read-only database check run by the T-14 data command."""
 
     type: Literal["data_check"]
-    check: Literal["invalid_item_tax_json", "removed_doctype_rows"]
+    check: Literal["invalid_item_tax_json", "removed_doctype_rows", "custom_field_collision"]
     names: dict[str, str] = Field(default_factory=dict)
 
     @model_validator(mode="after")

@@ -6,6 +6,7 @@
   uses only read-only database queries.
 - Add checks for invalid item-tax JSON, records in selected removed/extracted DocTypes, and
   compatibility risks in saved Server and Client Scripts.
+- Add Custom Field collision detection against local, explicitly supplied v16 DocType source.
 
 ## 1.0.2 (2026-12-04)
 

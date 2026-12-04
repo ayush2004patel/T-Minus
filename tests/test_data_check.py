@@ -68,6 +68,32 @@ def test_clean_data_has_no_findings() -> None:
     assert result.findings == []
 
 
+def test_custom_field_collision_uses_supplied_target_source(tmp_path: Path) -> None:
+    """Only fields read from an explicit v16 source tree can trigger a collision finding."""
+    source = tmp_path / "frappe-v16"
+    doctype = source / "frappe" / "core" / "doctype" / "sample"
+    doctype.mkdir(parents=True)
+    (doctype / "sample.json").write_text(
+        '{"doctype": "DocType", "name": "Sample", "fields": [{"fieldname": "new_field"}]}'
+    )
+    database = FakeDatabase(
+        {"Custom Field"}, {"`tabCustom Field`": [("Sample-new_field", "Sample", "new_field")]}
+    )
+    result = check_site_data(database, load_rules("v16"), [source])
+    finding = next(
+        item
+        for item in result.findings
+        if item.rule_id == "v16-custom-fields-collide-with-target-fields"
+    )
+    assert finding.snippet == "Sample.new_field (Sample-new_field)"
+
+
+def test_custom_field_collision_is_skipped_without_target_source() -> None:
+    """T-MINUS refuses to invent target-standard fields when no v16 source was supplied."""
+    result = check_site_data(FakeDatabase({"Custom Field"}, {}), load_rules("v16"))
+    assert "needs at least one --target-app" in "\n".join(result.skipped)
+
+
 def test_site_config_requires_connection_fields(tmp_path: Path) -> None:
     """A site configuration without DB credentials fails before a connection attempt."""
     site = tmp_path / "site"

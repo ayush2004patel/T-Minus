@@ -95,7 +95,9 @@ HTML, PDF, and SARIF reports are saved by default in Downloads as
    refuses to connect until you explicitly confirm the site is a restored copy:
 
    ```bash
-   tminus data /path/to/restored-site --target v16 --restored-copy --format pdf --fail-on never
+   tminus data /path/to/restored-site --target v16 --restored-copy \
+     --target-app /path/to/frappe-v16 --target-app /path/to/erpnext-v16 \
+     --format pdf --fail-on never
    ```
 
 5. Review every finding, then fix only the custom app. Keep behavior unchanged where possible.
@@ -160,6 +162,10 @@ queries and never imports Frappe or changes the site.
 production credentials or a production database. It supports `--format`, `--output`,
 `--open/--no-open`, and `--fail-on` in the same way as `scan`.
 
+Pass `--target-app` once for each checked-out **v16** framework app (for example Frappe,
+ERPNext, and HRMS) to check Custom Fields against the target's real standard DocType fields.
+Without those folders, T-MINUS skips that check rather than guessing the target schema.
+
 ### Global options
 
 | Option | Description |
@@ -223,7 +229,7 @@ a site migration begins.
 | Hooks | `has_permission` hooks that can return `None`; incorrect `override_doctype_class` inheritance; hooks v16 no longer reads. |
 | Client code and templates | JavaScript field references such as `frm.doc.field`, `frm.set_value(...)`, and `frappe.db.get_value(...)`; Jinja field references in standard print-format files. |
 | Packaging and environment | Python, Frappe, Node, and dependency compatibility declarations; Python, Node, MariaDB, and Redis bench requirements. |
-| Restored-site data (T-14) | Invalid `item_tax_rate` JSON, records in selected removed/extracted DocTypes, and saved Server/Client Scripts checked with the existing source rules. |
+| Restored-site data (T-14) | Invalid `item_tax_rate` JSON, records in selected removed/extracted DocTypes, saved Server/Client Scripts checked with existing source rules, and Custom Fields that collide with supplied v16 standard fields. |
 
 Rules are YAML data files in [`src/tminus/rules/v16/`](src/tminus/rules/v16/). See the
 [rule schema](docs/rule-schema.md) to understand how rules are defined and verified.
@@ -245,8 +251,8 @@ A clean report means “no known problems found by the current rules,” not “
 
 T-MINUS does not yet check:
 
-- Target-standard-field clashes, Repost Allowed Types, ISO country values, or holiday-list
-  assignments. These need separately verified v16 data rules.
+- Repost Allowed Types, ISO country values, or holiday-list assignments. These need separately
+  verified v16 data rules.
 - Site-saved Print Formats and other database customisations not listed above.
 - `bench migrate`, migration-log analysis, or rehearsal timing.
 - Runtime behavior differences such as permissions and report totals.

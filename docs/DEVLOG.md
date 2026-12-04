@@ -9,6 +9,13 @@ Newest first. One entry per working session or logical change. Records what chan
 - Tests: 329 passed; ruff check, ruff format --check and mypy clean; verified `tminus data --help`.
 - Open: verify additional data checks against v16 source before adding them.
 
+## 2026-12-04 — T-14 Custom Field collision check
+- Commit: pending
+- Changed: data-check engine, CLI, T-14 rule, tests and documentation.
+- Why: detect site Custom Fields that conflict with standard fields from explicitly supplied v16 source, without hard-coding or guessing the target schema.
+- Tests: 331 passed; ruff check, ruff format --check and mypy clean; verified `tminus data --help`.
+- Open: verify Repost Allowed Types, ISO country values and holiday-list assignments before adding them.
+
 ## 2026-12-04 — Prepare v1.0.2 release
 - Commit: fda20d2 (release preparation)
 - Changed: pyproject.toml, src/tminus/__init__.py, CHANGELOG.md

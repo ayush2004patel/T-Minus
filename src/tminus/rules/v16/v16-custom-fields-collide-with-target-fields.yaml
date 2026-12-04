@@ -1,0 +1,23 @@
+id: v16-custom-fields-collide-with-target-fields
+title: Custom Fields collide with v16 standard fields
+target: v16
+app: frappe
+severity: error
+category: data
+stage: T-14
+match:
+  type: data_check
+  check: custom_field_collision
+message: >
+  A Custom Field in the restored v15 site has the same DocType and fieldname as a standard field
+  defined in the supplied v16 source. Frappe rejects custom fields whose name already exists in
+  the DocType metadata, so migration or customization sync can fail.
+replacement: >
+  Review the v16 field and the existing Custom Field. Port or rename the customization on the v15
+  source site, take a fresh backup, and confirm the result in a restored v16 rehearsal.
+fix: before
+autofix: none
+confidence: high
+references:
+  - "https://github.com/frappe/frappe/blob/version-16/frappe/custom/doctype/custom_field/custom_field.py"
+  - "https://github.com/frappe/frappe/blob/version-16/frappe/model/sync.py"

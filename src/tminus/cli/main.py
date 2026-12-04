@@ -187,6 +187,11 @@ def data(
         "--restored-copy",
         help="Confirm this is a restored test copy, never a production site.",
     ),
+    target_app: list[Path] | None = typer.Option(
+        None,
+        "--target-app",
+        help="Local v16 Frappe, ERPNext, or HRMS source folder; repeat for each app.",
+    ),
     fmt: OutputFormat = typer.Option(OutputFormat.text, "--format", help="Report format."),
     fail_on: FailOn = typer.Option(FailOn.error, "--fail-on", help="Lowest severity that fails."),
     output: Path | None = typer.Option(
@@ -204,7 +209,7 @@ def data(
         raise typer.Exit(EXIT_USAGE)
     try:
         rules = load_rules(target)
-        result = check_site_data(SiteDatabase.from_site(site), rules)
+        result = check_site_data(SiteDatabase.from_site(site), rules, target_app or ())
     except UnknownTargetError as exc:
         typer.echo(str(exc), err=True)
         raise typer.Exit(EXIT_USAGE) from exc
