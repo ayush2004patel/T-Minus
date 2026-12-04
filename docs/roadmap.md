@@ -3,7 +3,7 @@
 Release pattern: ship a focused v1, then release often. Each release adds one stage or one
 capability; nothing ships half-built.
 
-## v1.0 — T-30 static scanner (released as v1.0.1)
+## v1.0 — T-30 static scanner (released as v1.0.2)
 
 Already built (M0–M1.7): Python, JavaScript, Jinja print formats, hooks, SQL text, removed
 fields and DocTypes, app packaging checks, `tminus env`, 236 tests, rules verified against
@@ -17,13 +17,13 @@ frappe, erpnext and hrms version-15 vs version-16 source.
 | 4 | Missing wiki rules, each verified against framework source |
 | 5 | README quickstart, docs, CHANGELOG, LICENSE and PyPI package setup |
 | 6 | Release workflow, wheel smoke test, GitHub release and PyPI publication |
-| 7 | Release follow-up fixes published as `v1.0.1` |
+| 7 | Release follow-up fixes published as `v1.0.2` |
 
 Definition of done for v1.0: `pytest`, `ruff`, `mypy --strict` green in CI; a clean install
 from the built wheel runs `tminus scan` and `tminus env`; the README states plainly what is
 and is not checked.
 
-## After v1.0.1
+## After v1.0.2
 
 | Release | Content |
 |---|---|

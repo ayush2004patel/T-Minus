@@ -1,11 +1,11 @@
 # Capability gaps
 
-T-MINUS v1.0.1 is a focused, read-only T-30 scanner. Its rules are verified against Frappe,
+T-MINUS v1.0.2 is a focused, read-only T-30 scanner. Its rules are verified against Frappe,
 ERPNext and HRMS source, the Frappe v16 migration documentation, and the BWH *ERPNext Upgrade
 Playbook*. This document records the upgrade risks that need a later stage rather than pretending
 that a source scan can prove them safe.
 
-## Current v1.0.1 coverage
+## Current v1.0.2 coverage
 
 - YAML rules with source references, violation fixtures and clean fixtures.
 - Python, JavaScript, standard print-format templates, hooks, SQL text and app-packaging scans.

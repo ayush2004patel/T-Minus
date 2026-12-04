@@ -2,7 +2,7 @@
 
 The release workflow runs when a `v*` tag is pushed. It builds the wheel and source distribution,
 installs the wheel in a fresh virtual environment, runs a scanner smoke test, creates the GitHub
-release and publishes to PyPI. Version 1.0.1 is the current published release.
+release and publishes to PyPI. Version 1.0.2 is the current published release.
 
 Before publishing a later release, make sure the repository secret `PYPI_API_TOKEN` contains a
 valid PyPI API token. The workflow passes that secret to the PyPI publishing action.

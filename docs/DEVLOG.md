@@ -3,11 +3,18 @@
 Newest first. One entry per working session or logical change. Records what changed in each session.
 
 ## 2026-12-04 — Prepare v1.0.2 release
-- Commit: uncommitted
+- Commit: fda20d2 (release preparation)
 - Changed: pyproject.toml, src/tminus/__init__.py, CHANGELOG.md
 - Why: align the installed CLI version with package metadata and prepare the report improvements for the next patch release.
 - Tests: 310 passed; ruff, ruff format --check and mypy clean. Built the v1.0.2 wheel and source archive; installed the wheel in a fresh environment and ran `tminus --version` plus a clean scan.
-- Open: create and push the `v1.0.2` tag only when ready to publish.
+- Open: finalize release labels, then create and push the `v1.0.2` tag.
+
+## 2026-12-04 — Finalize v1.0.2 release labels
+- Commit: pending
+- Changed: README.md, CHANGELOG.md, docs/{gap-analysis,releasing,roadmap,DEVLOG}.md
+- Why: label v1.0.2 consistently as the published release before creating its release tag.
+- Tests: documentation-only change; prior release validation remains green.
+- Open: create and push the `v1.0.2` tag.
 
 ## 2026-12-03 — Structured PDF upgrade report
 - Commit: uncommitted

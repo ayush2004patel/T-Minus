@@ -2,7 +2,7 @@
 
 > Count down to a clean Frappe/ERPNext upgrade.
 
-**Latest release: v1.0.1**
+**Latest release: v1.0.2**
 
 [![PyPI version](https://img.shields.io/pypi/v/tminus.svg)](https://pypi.org/project/tminus/)
 [![Python](https://img.shields.io/pypi/pyversions/tminus.svg)](https://pypi.org/project/tminus/)

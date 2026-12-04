@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased (next: 1.0.2)
+## 1.0.2 (2026-12-04)
 
 - Correct the CLI version so `tminus --version` matches the package version.
 - Improve terminal and PDF scan reports with clearer summaries, grouped findings, action plans,
