@@ -1,3 +1,3 @@
 """T-MINUS: count down to a clean Frappe/ERPNext upgrade."""
 
-__version__ = "1.0.0"
+__version__ = "1.0.2"
