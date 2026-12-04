@@ -12,9 +12,15 @@ from typing import Any
 
 from tminus.engine.models import Finding, Rule, ScanResult
 
-NOT_CHECKED = [  # honest list of what is not covered yet
+SOURCE_NOT_CHECKED = [  # honest list of what is not covered yet
     "Static checks only: Python, JavaScript, Print Format templates, hooks, SQL text, packaging.",
     "Not implemented yet: site data, site-saved code, migrate rehearsal, v15 vs v16 comparison.",
+]
+
+DATA_NOT_CHECKED = [
+    "No data was changed; run this only against a restored copy of the v15 site.",
+    "Not implemented yet: target-standard-field clashes, migration rehearsal, "
+    "v15 vs v16 comparison.",
 ]
 
 STAGE_ORDER = ["T-30", "T-14", "T-7", "T-3", "T-1", "T-0"]  # the countdown, earliest first
@@ -98,7 +104,8 @@ def render_text(
     out.append(f"Target: v15 → {target}")
     if app_name:
         out.append(f"Application: {app_name}")
-    out.extend([f"Files scanned: {result.files_scanned}", _divider()])
+    label = "Tables checked" if result.check_kind == "data" else "Files scanned"
+    out.extend([f"{label}: {result.files_scanned}", _divider()])
     out.extend(_overview_lines(result, color))
     for severity in SEVERITIES:
         findings = [finding for finding in result.findings if finding.severity == severity]
@@ -107,9 +114,14 @@ def render_text(
     out.extend(_summary_lines(result))
     out.append("")
     out.append("Not checked:")
-    out.extend(f"  - {line}" for line in NOT_CHECKED)
+    out.extend(f"  - {line}" for line in _not_checked(result))
     out.extend(f"  - skipped {line}" for line in result.skipped)
     return "\n".join(out)
+
+
+def _not_checked(result: ScanResult) -> list[str]:
+    """Return the honest limitations for the command that produced this report."""
+    return DATA_NOT_CHECKED if result.check_kind == "data" else SOURCE_NOT_CHECKED
 
 
 def _paint(text: str, code: str, color: bool) -> str:
@@ -351,7 +363,8 @@ def render_html(
         "<h1>T-MINUS scan report</h1>",
         f"<p><strong>Target upgrade:</strong> v15 → {escape(target)}<br>",
         f"<strong>Application:</strong> {escape(name)}<br>",
-        f"<strong>Files scanned:</strong> {result.files_scanned}</p>",
+        f"<strong>{'Tables checked' if result.check_kind == 'data' else 'Files scanned'}:</strong> "
+        f"{result.files_scanned}</p>",
         "</header>",
     ]
     out.extend(_html_overview(result, counts, overall))
@@ -360,7 +373,7 @@ def render_html(
         if findings:
             out.extend(_html_rule_groups(severity, findings, titles))
     out.append("<footer><h2>Not checked</h2><ul>")
-    out.extend(f"<li>{escape(note)}</li>" for note in NOT_CHECKED)
+    out.extend(f"<li>{escape(note)}</li>" for note in _not_checked(result))
     out.extend(f"<li>{escape('Skipped: ' + note)}</li>" for note in result.skipped)
     out.append("</ul></footer></main></body></html>")
     return "\n".join(out)

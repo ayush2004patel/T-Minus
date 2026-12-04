@@ -1,0 +1,31 @@
+id: v16-removed-doctypes-with-records
+title: Records in DocTypes removed or extracted for v16
+target: v16
+app: frappe
+severity: warning
+category: data
+stage: T-14
+match:
+  type: data_check
+  check: removed_doctype_rows
+  names:
+    Blog Post: moved to the separate frappe/blog app
+    Newsletter: moved to the separate frappe/newsletter app
+    Energy Point Log: moved to the separate frappe/eps app
+    S3 Backup Settings: moved to the separate frappe/offsite_backups app
+    Dropbox Settings: moved to the separate frappe/offsite_backups app
+    Transaction Log: removed in v16 with no replacement app
+message: >
+  The restored v15 site still contains records in a DocType that is removed from, or extracted
+  out of, the v16 core apps. The count is an upgrade-review input, not proof that the data will
+  be deleted; confirm its migration outcome during T-7.
+replacement: >
+  Decide whether to install the replacement app, archive the records, or port the data before
+  migration. Make any data change on the v15 source site, then create a fresh backup.
+fix: before
+autofix: none
+confidence: medium
+references:
+  - "https://github.com/frappe/frappe/wiki/Migrating-to-version-16"
+  - "BWH ERPNext Upgrade Playbook, section 'App Splits'"
+  - "verified: DocType JSON diff of frappe, erpnext and hrms version-15 vs version-16"

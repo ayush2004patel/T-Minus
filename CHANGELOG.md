@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Add `tminus data`: a T-14 command that requires an explicit restored-copy confirmation and
+  uses only read-only database queries.
+- Add checks for invalid item-tax JSON, records in selected removed/extracted DocTypes, and
+  compatibility risks in saved Server and Client Scripts.
+
 ## 1.0.2 (2026-12-04)
 
 - Correct the CLI version so `tminus --version` matches the package version.

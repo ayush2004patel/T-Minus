@@ -1,0 +1,22 @@
+id: v16-invalid-item-tax-rate-json
+title: Invalid item tax JSON in site data
+target: v16
+app: erpnext
+severity: error
+category: data
+stage: T-14
+match:
+  type: data_check
+  check: invalid_item_tax_json
+message: >
+  An item row has a non-empty item_tax_rate value that is not valid JSON. ERPNext parses this
+  field as JSON during tax processing, so the row can fail when its document is recalculated.
+replacement: >
+  On the v15 source site, inspect the named item row and correct the value with a reviewed data
+  patch. Take a fresh backup before the v16 rehearsal; do not edit only the restored copy.
+fix: before
+autofix: none
+confidence: high
+references:
+  - "https://github.com/frappe/erpnext/blob/version-15/erpnext/controllers/accounts_controller.py#L1235-L1242"
+  - "BWH ERPNext Upgrade Playbook, site-data validation checklist (item tax JSON)"

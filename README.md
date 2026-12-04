@@ -36,6 +36,7 @@ guarantee that an upgrade is safe; a restored-site rehearsal is still required.
 - Rule-driven checks with a source reference, a violating fixture, and a clean fixture for every
   rule.
 - Environment comparison for Python, Node, MariaDB, and Redis.
+- Read-only T-14 site-data checks on an explicitly restored v15 database.
 - Clear terminal output plus JSON, self-contained HTML, PDF, and SARIF reports.
 - Baselines to focus on newly introduced findings.
 - Finding suppressions for reviewed exceptions.
@@ -90,12 +91,19 @@ HTML, PDF, and SARIF reports are saved by default in Downloads as
    tminus scan /path/to/custom_app --target v16 --format pdf --fail-on never
    ```
 
-4. Review every finding, then fix only the custom app. Keep behavior unchanged where possible.
-5. If a data fix is needed, apply and test it on a separate restored v15 test site. Take a fresh backup of that test site and use it for the next upgrade rehearsal.
-**Never experiment on production data.**
-6. Run a real migration rehearsal on the restored copy and read the complete migration log.
+4. Check the restored site's known data risks. This command uses only `SELECT` queries and
+   refuses to connect until you explicitly confirm the site is a restored copy:
 
-T-MINUS helps with steps 2 and 3. It does not replace the remaining steps.
+   ```bash
+   tminus data /path/to/restored-site --target v16 --restored-copy --format pdf --fail-on never
+   ```
+
+5. Review every finding, then fix only the custom app. Keep behavior unchanged where possible.
+6. If a data fix is needed, apply and test it on a separate restored v15 test site. Take a fresh backup of that test site and use it for the next upgrade rehearsal.
+**Never experiment on production data.**
+7. Run a real migration rehearsal on the restored copy and read the complete migration log.
+
+T-MINUS helps with steps 2–4. It does not replace the remaining steps.
 
 ## Example Reports
 
@@ -141,6 +149,16 @@ threshold, `2` for invalid usage, and `3` when the scan cannot run.
 
 Checks the Python, Node, MariaDB, and Redis requirements for a bench. `PATH` defaults to the
 current directory and `--target v16` is required.
+
+### `tminus data SITE --target v16 --restored-copy`
+
+Runs T-14 read-only data checks using the database connection in `SITE/site_config.json`. It
+requires the `mariadb` or `mysql` client on the machine. The command runs only fixed `SELECT`
+queries and never imports Frappe or changes the site.
+
+`--restored-copy` is mandatory: use this command only with a restored v15 test site, never with
+production credentials or a production database. It supports `--format`, `--output`,
+`--open/--no-open`, and `--fail-on` in the same way as `scan`.
 
 ### Global options
 
@@ -195,8 +213,8 @@ print-format templates. Keep suppressions specific and review them during the up
 
 ## What T-MINUS Checks
 
-All current checks are **T-30 static checks**: they inspect source and app packaging before a
-site migration begins.
+T-MINUS has T-30 source checks and a first set of **T-14 read-only data checks**. Both run before
+a site migration begins.
 
 | Area | Examples |
 |---|---|
@@ -205,6 +223,7 @@ site migration begins.
 | Hooks | `has_permission` hooks that can return `None`; incorrect `override_doctype_class` inheritance; hooks v16 no longer reads. |
 | Client code and templates | JavaScript field references such as `frm.doc.field`, `frm.set_value(...)`, and `frappe.db.get_value(...)`; Jinja field references in standard print-format files. |
 | Packaging and environment | Python, Frappe, Node, and dependency compatibility declarations; Python, Node, MariaDB, and Redis bench requirements. |
+| Restored-site data (T-14) | Invalid `item_tax_rate` JSON, records in selected removed/extracted DocTypes, and saved Server/Client Scripts checked with the existing source rules. |
 
 Rules are YAML data files in [`src/tminus/rules/v16/`](src/tminus/rules/v16/). See the
 [rule schema](docs/rule-schema.md) to understand how rules are defined and verified.
@@ -226,10 +245,9 @@ A clean report means “no known problems found by the current rules,” not “
 
 T-MINUS does not yet check:
 
-- Site database data, including invalid JSON, custom-field clashes, and row counts for removed
-  DocTypes.
-- Code stored in the database, including Client Scripts, Server Scripts, and site-saved Print
-  Formats.
+- Target-standard-field clashes, Repost Allowed Types, ISO country values, or holiday-list
+  assignments. These need separately verified v16 data rules.
+- Site-saved Print Formats and other database customisations not listed above.
 - `bench migrate`, migration-log analysis, or rehearsal timing.
 - Runtime behavior differences such as permissions and report totals.
 - JavaScript in shared controller classes or child-table rows in print formats.

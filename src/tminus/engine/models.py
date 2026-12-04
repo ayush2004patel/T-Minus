@@ -97,6 +97,21 @@ class QuerySyntaxMatch(StrictModel):
     check: Literal["sql_strings", "first_row_unordered"]
 
 
+class DataCheckMatch(StrictModel):
+    """A read-only database check run by the T-14 data command."""
+
+    type: Literal["data_check"]
+    check: Literal["invalid_item_tax_json", "removed_doctype_rows"]
+    names: dict[str, str] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def _check_names(self) -> Self:
+        """Require a DocType list when the check counts removed records."""
+        if self.check == "removed_doctype_rows" and not self.names:
+            raise ValueError("removed_doctype_rows needs `names`")
+        return self
+
+
 class PackageMatch(StrictModel):
     """Checks on an app's packaging files (pyproject.toml, setup.py, requirements.txt, ...)."""
 
@@ -128,7 +143,8 @@ Match = Annotated[
     | DoctypeNameMatch
     | PackageMatch
     | HookDefinedMatch
-    | QuerySyntaxMatch,
+    | QuerySyntaxMatch
+    | DataCheckMatch,
     Field(discriminator="type"),
 ]
 
@@ -215,3 +231,4 @@ class ScanResult(StrictModel):
     skipped: list[str] = Field(default_factory=list)  # "file: reason" lines
     files_scanned: int = 0
     baselined: int = 0  # findings hidden because they are in the baseline
+    check_kind: Literal["source", "data"] = "source"

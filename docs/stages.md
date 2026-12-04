@@ -21,11 +21,10 @@ removed fields and DocTypes, and app packaging. Site data, saved code, customisa
 environment checks and migration execution belong to later stages.
 
 ## T-14 checks
-- Invalid JSON in `item_tax_rate` across Sales Invoice/Sales Order/Delivery Note/Quotation and purchase-side item tables.
-- Row counts for Blog Post, Newsletter, Energy Point Log, S3 Backup Settings, Dropbox Settings, Transaction Log. Whether that data is dropped or survives migrate is disputed between sources; treat any non-zero count as at risk until T-7 proves otherwise.
-- Custom fields whose name equals a new standard field on the target.
-- Repost Allowed Types left unchecked; Country without valid ISO code; Employee holiday lists without Holiday List Assignment.
-- Hard-coded references to extracted doctypes.
+- Available now: invalid JSON in `item_tax_rate` across sales and purchase item tables; row counts for Blog Post, Newsletter, Energy Point Log, S3 Backup Settings, Dropbox Settings, and Transaction Log; and static-rule checks of saved Server and Client Scripts.
+- The command requires `--restored-copy`, reads connection settings from `site_config.json`, and issues only fixed `SELECT` queries through the MariaDB client.
+- Planned after source verification: target-standard-field clashes, Repost Allowed Types, ISO country values, and holiday-list assignments.
+- Whether data of removed DocTypes survives migrate is disputed between sources; treat any non-zero count as at risk until T-7 proves otherwise.
 
 ## T-7 log classification
 Record the table list before and after migrate and report extracted-app tables that disappeared; grep `skipping|warning|error|traceback`; treat "Skipping fixture syncing ... ImportError" as an error even when exit code is 0; classify each hit as data, loud code, quiet code or silent behaviour; link to the rule that predicts it.

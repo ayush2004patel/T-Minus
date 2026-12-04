@@ -2,6 +2,13 @@
 
 Newest first. One entry per working session or logical change. Records what changed in each session.
 
+## 2026-12-04 — First T-14 read-only data checks
+- Commit: pending
+- Changed: data-check engine, CLI, T-14 rules, reports, tests and documentation.
+- Why: inspect an explicitly restored v15 site safely before a v16 rehearsal, without importing Frappe or changing database data.
+- Tests: 329 passed; ruff check, ruff format --check and mypy clean; verified `tminus data --help`.
+- Open: verify additional data checks against v16 source before adding them.
+
 ## 2026-12-04 — Prepare v1.0.2 release
 - Commit: fda20d2 (release preparation)
 - Changed: pyproject.toml, src/tminus/__init__.py, CHANGELOG.md

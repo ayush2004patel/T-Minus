@@ -6,7 +6,7 @@ T-MINUS is a read-only Python package (`src/tminus/`). The core never imports `f
 
 | Path | Role |
 |---|---|
-| `cli/main.py` | `scan` and `env` commands, exit codes |
+| `cli/main.py` | `scan`, `env`, and read-only `data` commands; exit codes |
 | `engine/models.py`, `loader.py` | rule/finding models (pydantic), YAML loading, `target.yaml` |
 | `engine/runner.py` | runs the scan passes below |
 | `engine/context.py`, `names.py`, `guards.py` | per-file facts: import aliases, `try/except ImportError` regions |
@@ -14,6 +14,7 @@ T-MINUS is a read-only Python package (`src/tminus/`). The core never imports `f
 | `engine/scanners/` | app-level passes: `hooks`, `js_ast`, `print_format`, `packaging` |
 | `engine/frappe_refs.py`, `sql_refs.py`, `jinja_refs.py`, `js_refs.py` | find DocType/field references in Python, SQL text, Jinja, JavaScript |
 | `engine/app_packaging.py`, `versions.py`, `env_check.py` | packaging facts, version ranges, `tminus env` |
+| `engine/data_check.py` | fixed SELECT queries against an explicitly restored site database (T-14) |
 | `engine/baseline.py`, `report/` | baselines and text, JSON, HTML, PDF and SARIF reports |
 | `rules/v16/*.yaml` | the rules (data) |
 
@@ -39,5 +40,6 @@ add noise.
 
 ## Not built yet
 
-Data checks (T-14), the migrate runner (T-7), rehearsal and cutover (T-1/T-0), the Frappe app,
-differential tests and codemods. See `roadmap.md`.
+Additional T-14 checks (target-standard-field clashes and more site data), the migrate runner
+(T-7), rehearsal and cutover (T-1/T-0), the Frappe app, differential tests and codemods. See
+`roadmap.md`.

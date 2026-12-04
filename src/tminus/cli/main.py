@@ -10,6 +10,7 @@ import typer
 
 from tminus import __version__
 from tminus.engine.baseline import BaselineError, apply_baseline, load_baseline, write_baseline
+from tminus.engine.data_check import DataCheckError, SiteDatabase, check_site_data
 from tminus.engine.env_check import check_environment, format_rows, run_command
 from tminus.engine.loader import RuleLoadError, UnknownTargetError, load_rules, load_target
 from tminus.engine.models import SEVERITY_ORDER
@@ -175,3 +176,76 @@ def env(
         raise typer.Exit(EXIT_FAILED) from exc
     rows = check_environment(info.requirements, run_command, path if path.is_dir() else None)
     typer.echo(format_rows(rows, target))
+
+
+@app.command()
+def data(
+    site: Path = typer.Argument(..., help="Restored v15 site folder containing site_config.json."),
+    target: str = typer.Option(..., "--target", help="Version to check against, e.g. v16."),
+    restored_copy: bool = typer.Option(
+        False,
+        "--restored-copy",
+        help="Confirm this is a restored test copy, never a production site.",
+    ),
+    fmt: OutputFormat = typer.Option(OutputFormat.text, "--format", help="Report format."),
+    fail_on: FailOn = typer.Option(FailOn.error, "--fail-on", help="Lowest severity that fails."),
+    output: Path | None = typer.Option(
+        None, "--output", help="Write the report to this file instead of the default location."
+    ),
+    open_saved: bool = typer.Option(
+        True, "--open/--no-open", help="Open saved HTML and PDF reports (default: open)."
+    ),
+) -> None:
+    """T-14: read-only data checks on an explicitly restored v15 site."""
+    if not restored_copy:
+        typer.echo(
+            "refusing to connect: pass --restored-copy only for a restored test site", err=True
+        )
+        raise typer.Exit(EXIT_USAGE)
+    try:
+        rules = load_rules(target)
+        result = check_site_data(SiteDatabase.from_site(site), rules)
+    except UnknownTargetError as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(EXIT_USAGE) from exc
+    except (DataCheckError, FileNotFoundError) as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(EXIT_FAILED) from exc
+    except RuleLoadError as exc:
+        typer.echo(f"invalid rule: {exc}", err=True)
+        raise typer.Exit(EXIT_FAILED) from exc
+
+    report: str | bytes
+    if fmt == OutputFormat.json:
+        report = render_json(result, target)
+    elif fmt == OutputFormat.html:
+        report = render_html(result, target, rules, app_name=site.name)
+    elif fmt == OutputFormat.pdf:
+        report = render_pdf(result, target, rules, app_name=site.name)
+    elif fmt == OutputFormat.sarif:
+        report = render_sarif(result, target, rules, site)
+    else:
+        report = render_text(result, target, rules, app_name=site.name)
+    saved_format = fmt in (OutputFormat.html, OutputFormat.pdf, OutputFormat.sarif)
+    destination = output or (default_report_path(site, target, fmt.value) if saved_format else None)
+    if destination is None:
+        typer.echo(report)
+    else:
+        try:
+            if output is None:
+                destination.parent.mkdir(parents=True, exist_ok=True)
+            saved = write_report(destination, report)
+        except OSError as exc:
+            typer.echo(f"cannot write report: {exc}", err=True)
+            raise typer.Exit(EXIT_FAILED) from exc
+        typer.echo(f"Report written to: {saved}")
+        if open_saved and fmt in (OutputFormat.html, OutputFormat.pdf):
+            try:
+                open_report(saved)
+            except OSError as exc:
+                typer.echo(f"could not open report: {exc}", err=True)
+
+    if fail_on is not FailOn.never:
+        threshold = SEVERITY_ORDER[fail_on.value]
+        if any(SEVERITY_ORDER[finding.severity] >= threshold for finding in result.findings):
+            raise typer.Exit(EXIT_FINDINGS)

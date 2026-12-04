@@ -207,3 +207,10 @@ def test_syntax_error_file_is_listed_not_crashing(tmp_path: Path) -> None:
     result = runner.invoke(app, ["scan", str(_project(tmp_path, "def (:\n")), "--target", "v16"])
     assert result.exit_code == 0
     assert "syntax error" in result.output
+
+
+def test_data_refuses_a_site_without_explicit_restored_copy(tmp_path: Path) -> None:
+    """T-14 never connects unless the operator confirms this is a restored test site."""
+    result = runner.invoke(app, ["data", str(tmp_path), "--target", "v16"])
+    assert result.exit_code == 2
+    assert "--restored-copy" in result.output

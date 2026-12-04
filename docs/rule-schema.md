@@ -38,6 +38,7 @@ references:                                # required: the evidence the rule was
 | `hook_defined` | `hooks` (name: note) | hooks in `hooks.py` that v16 no longer reads |
 | `doctype_field` | `doctypes` (doctype: {field: note}) | removed/renamed fields in Python, SQL text, query-builder variables, hook parameters, JavaScript, print formats |
 | `doctype_name` | `names` (doctype: note) | removed DocTypes passed to a Frappe API |
+| `data_check` | `check`; `names` for DocType row checks | fixed, read-only T-14 database checks |
 | `package` | `check`, `versions`, `pins` | packaging files; `check`: `requires_python`, `frappe_bound`, `frappe_bound_missing`, `node_engine` (need `versions`), `dependency_pins` (needs `pins`) |
 | `query_syntax` | `check` | `get_all`/`get_list` calls; `check`: `sql_strings`, `first_row_unordered` |
 

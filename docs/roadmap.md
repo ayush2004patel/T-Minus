@@ -27,7 +27,7 @@ and is not checked.
 
 | Release | Content |
 |---|---|
-| v1.1 | T-14 data checks (read-only database): invalid JSON, removed-DocType row counts, custom field clashes, holiday list assignments; scan code stored in the database |
+| v1.1 | T-14 read-only data checks: invalid JSON, removed-DocType row counts, and saved Server/Client Script coverage; target-field clashes and assignment checks follow after source verification |
 | v1.2 | T-7 migrate runner and log analyzer: classify failures, clean-twice gate, table-survival comparison |
 | v1.3 | T-1 rehearsal timing and T-0 cutover checklist |
 | v2.0 | Thin Frappe app, T-3 differential tests (permission matrix, report numbers), `fix --apply` codemods, `rules generate` |

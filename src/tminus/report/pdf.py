@@ -105,7 +105,7 @@ def render_pdf(
         Spacer(1, 5),
         HRFlowable(width="100%", thickness=2, color=navy),
         Spacer(1, 8),
-        _metadata_table(target, name, result.files_scanned, label, body),
+        _metadata_table(target, name, result.files_scanned, result.check_kind, label, body),
         Paragraph("1. Executive Summary", section),
         *_executive_summary(result, counts, overall, body, centered, count),
         Paragraph("2. Findings Overview", section),
@@ -147,10 +147,7 @@ def render_pdf(
             ),
             Paragraph("6. Scan Limitations", section),
             Paragraph(
-                "This report is based on static source-code analysis. It does not validate live "
-                "database records, database-stored scripts, migration execution, or runtime "
-                "business "
-                "behavior. A clean report does not guarantee a successful upgrade.",
+                _limitations(result.check_kind),
                 body,
             ),
         ]
@@ -160,7 +157,7 @@ def render_pdf(
 
 
 def _metadata_table(
-    target: str, name: str, files_scanned: int, label: object, body: object
+    target: str, name: str, files_scanned: int, check_kind: str, label: object, body: object
 ) -> object:
     """Build the metadata table shown below the PDF title."""
     from reportlab.lib import colors
@@ -175,9 +172,12 @@ def _metadata_table(
         [
             Paragraph(f"v15 to {escape(target)}", body),
             Paragraph(escape(name), body),
-            Paragraph("T-30 Static Analysis", body),
+            Paragraph(
+                "T-14 Read-only Data Check" if check_kind == "data" else "T-30 Static Analysis",
+                body,
+            ),
         ],
-        [Paragraph("FILES SCANNED", label), "", ""],
+        [Paragraph("TABLES CHECKED" if check_kind == "data" else "FILES SCANNED", label), "", ""],
         [Paragraph(str(files_scanned), body), "", ""],
     ]
     table = Table(rows, colWidths=[60 * 2.83, 60 * 2.83, 60 * 2.83])
@@ -198,6 +198,21 @@ def _metadata_table(
         )
     )
     return table
+
+
+def _limitations(check_kind: str) -> str:
+    """State the limits of a source scan or a database data check accurately."""
+    if check_kind == "data":
+        return (
+            "This report used read-only SELECT queries against a restored database. It does not "
+            "change data, run migration patches, prove data survival, or validate runtime business "
+            "behavior. A clean report does not guarantee a successful upgrade."
+        )
+    return (
+        "This report is based on static source-code analysis. It does not validate live database "
+        "records, database-stored scripts, migration execution, or runtime business behavior. A "
+        "clean report does not guarantee a successful upgrade."
+    )
 
 
 def _executive_summary(

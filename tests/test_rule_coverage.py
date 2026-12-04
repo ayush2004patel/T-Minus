@@ -21,7 +21,8 @@ def test_every_rule_has_a_violation_fixture() -> None:
         "hooks_bad",
     ):
         hit |= {f.rule_id for f in scan_path(FIXTURES / fixture, rules).findings}
-    assert {r.id for r in rules} - hit == set()
+    static_rule_ids = {rule.id for rule in rules if rule.stage == "T-30"}
+    assert static_rule_ids - hit == set()
 
 
 def test_clean_fixtures_have_no_findings() -> None:
