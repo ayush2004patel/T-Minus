@@ -5,7 +5,13 @@ from pathlib import Path
 
 import pytest
 
-from tminus.engine.data_check import Database, DataCheckError, SiteDatabase, check_site_data
+from tminus.engine.data_check import (
+    Database,
+    DataCheckError,
+    SiteDatabase,
+    _parse_xml_rows,
+    check_site_data,
+)
 from tminus.engine.loader import load_rules
 
 
@@ -28,6 +34,17 @@ class FakeDatabase(Database):
             if key in query:
                 return value
         return []
+
+
+def _target_source(tmp_path: Path) -> Path:
+    """Create a minimal v16-style DocType source tree for Custom Field fixtures."""
+    source = tmp_path / "frappe-v16"
+    doctype = source / "frappe" / "core" / "doctype" / "sample"
+    doctype.mkdir(parents=True)
+    (doctype / "sample.json").write_text(
+        '{"doctype": "DocType", "name": "Sample", "fields": [{"fieldname": "new_field"}]}'
+    )
+    return source
 
 
 def test_data_rules_report_invalid_json_removed_records_and_saved_code() -> None:
@@ -70,12 +87,7 @@ def test_clean_data_has_no_findings() -> None:
 
 def test_custom_field_collision_uses_supplied_target_source(tmp_path: Path) -> None:
     """Only fields read from an explicit v16 source tree can trigger a collision finding."""
-    source = tmp_path / "frappe-v16"
-    doctype = source / "frappe" / "core" / "doctype" / "sample"
-    doctype.mkdir(parents=True)
-    (doctype / "sample.json").write_text(
-        '{"doctype": "DocType", "name": "Sample", "fields": [{"fieldname": "new_field"}]}'
-    )
+    source = _target_source(tmp_path)
     database = FakeDatabase(
         {"Custom Field"}, {"`tabCustom Field`": [("Sample-new_field", "Sample", "new_field")]}
     )
@@ -108,3 +120,40 @@ def test_database_rejects_non_select_queries() -> None:
     database = SiteDatabase("db", "user", "password", "localhost", 3306, "mariadb")
     with pytest.raises(DataCheckError, match="SELECT"):
         database.rows("DELETE FROM tabUser")
+
+
+def test_xml_result_parser_preserves_multiline_saved_script() -> None:
+    """The MariaDB transport must not truncate a Server Script at its first newline."""
+    output = """<?xml version=\"1.0\"?>
+<resultset statement=\"SELECT\">
+  <row><field name=\"name\">legacy</field><field name=\"script\">import imp\nvalue = 1</field></row>
+</resultset>"""
+    assert _parse_xml_rows(output) == [("legacy", "import imp\nvalue = 1")]
+
+
+def test_every_data_rule_has_a_violation_and_a_clean_fixture(tmp_path: Path) -> None:
+    """Adding a T-14 rule requires both a positive and a clean database fixture."""
+    rules = load_rules("v16")
+    data_rule_ids = {rule.id for rule in rules if rule.stage == "T-14"}
+    source = _target_source(tmp_path)
+    violating = FakeDatabase(
+        {"Sales Invoice Item", "Blog Post", "Custom Field"},
+        {
+            "`tabSales Invoice Item`": [("SINV-ITEM-1", "SINV-0001")],
+            "`tabBlog Post`": [("1",)],
+            "`tabCustom Field`": [("Sample-new_field", "Sample", "new_field")],
+        },
+    )
+    clean = FakeDatabase(
+        {"Sales Invoice Item", "Blog Post", "Custom Field"},
+        {
+            "`tabSales Invoice Item`": [],
+            "`tabBlog Post`": [("0",)],
+            "`tabCustom Field`": [("Other-safe", "Other", "safe")],
+        },
+    )
+    found = {item.rule_id for item in check_site_data(violating, rules, [source]).findings}
+    assert found & data_rule_ids == data_rule_ids
+    assert not (
+        {item.rule_id for item in check_site_data(clean, rules, [source]).findings} & data_rule_ids
+    )

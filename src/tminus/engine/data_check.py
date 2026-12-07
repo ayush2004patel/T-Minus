@@ -11,6 +11,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
+from xml.etree import ElementTree
 
 from tminus.engine.models import DataCheckMatch, Finding, Rule, ScanResult
 from tminus.engine.scanners.js_ast import scan_js
@@ -92,7 +93,7 @@ class SiteDatabase:
         return bool(self.rows(query))
 
     def rows(self, query: str) -> list[tuple[str, ...]]:
-        """Execute one fixed read-only SELECT and parse its tab-separated output."""
+        """Execute one fixed read-only SELECT and parse its XML result safely."""
         if not query.lstrip().upper().startswith("SELECT"):
             raise DataCheckError("T-MINUS data checks permit SELECT statements only")
         defaults = _defaults_file(self)
@@ -100,9 +101,7 @@ class SiteDatabase:
             command = [
                 self.executable,
                 f"--defaults-extra-file={defaults}",
-                "--batch",
-                "--skip-column-names",
-                "--raw",
+                "--xml",
                 "--database",
                 self.database,
                 "--execute",
@@ -118,10 +117,18 @@ class SiteDatabase:
                 done.stderr.strip().splitlines()[-1] if done.stderr.strip() else "unknown error"
             )
             raise DataCheckError(f"MariaDB read-only query failed: {detail}")
-        return [
-            tuple("" if value == "NULL" else value for value in line.split("\t"))
-            for line in done.stdout.splitlines()
-        ]
+        return _parse_xml_rows(done.stdout)
+
+
+def _parse_xml_rows(output: str) -> list[tuple[str, ...]]:
+    """Parse MariaDB XML output without losing tabs or newlines in stored scripts."""
+    try:
+        root = ElementTree.fromstring(output)
+    except ElementTree.ParseError as exc:
+        raise DataCheckError("MariaDB returned an unreadable XML result") from exc
+    return [
+        tuple(field.text or "" for field in row.findall("field")) for row in root.findall("row")
+    ]
 
 
 def _defaults_file(database: SiteDatabase) -> Path:

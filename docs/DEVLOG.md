@@ -2,6 +2,13 @@
 
 Newest first. One entry per working session or logical change. Records what changed in each session.
 
+## 2026-12-07 — Harden T-14 before real-site validation
+- Commit: pending
+- Changed: MariaDB result transport, T-14 coverage tests, report limitations and README roadmap.
+- Why: preserve multiline saved scripts, enforce clean/violation coverage for every data rule, and state current capabilities accurately.
+- Tests: 333 passed; ruff check, ruff format --check and mypy clean; verified `tminus data --help`.
+- Open: run T-14 only against an identified restored v15 site.
+
 ## 2026-12-04 — First T-14 read-only data checks
 - Commit: pending
 - Changed: data-check engine, CLI, T-14 rules, reports, tests and documentation.

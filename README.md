@@ -290,7 +290,7 @@ The next planned stages extend T-MINUS beyond source scanning:
 
 | Release | Focus |
 |---|---|
-| v1.1 | Read-only T-14 data checks: invalid JSON, removed-DocType row counts, custom-field clashes, holiday-list assignments, and site-saved code. |
+| v1.1 | Read-only T-14 data checks: invalid JSON, removed-DocType row counts, saved-script coverage, and Custom Field collisions against supplied v16 source. |
 | v1.2 | T-7 migration runner and log analysis. |
 | v1.3 | T-1 rehearsal timing and T-0 cutover checklist. |
 | v2.0 | Frappe app integration, T-3 differential tests, safe codemods, and rule generation. |

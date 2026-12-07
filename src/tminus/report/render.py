@@ -14,13 +14,13 @@ from tminus.engine.models import Finding, Rule, ScanResult
 
 SOURCE_NOT_CHECKED = [  # honest list of what is not covered yet
     "Static checks only: Python, JavaScript, Print Format templates, hooks, SQL text, packaging.",
-    "Not implemented yet: site data, site-saved code, migrate rehearsal, v15 vs v16 comparison.",
+    "Use `tminus data` separately for its available site-data and saved-script checks.",
+    "Not implemented yet: migrate rehearsal and v15 vs v16 runtime comparison.",
 ]
 
 DATA_NOT_CHECKED = [
     "No data was changed; run this only against a restored copy of the v15 site.",
-    "Not implemented yet: target-standard-field clashes, migration rehearsal, "
-    "v15 vs v16 comparison.",
+    "Not implemented yet: migration rehearsal and v15 vs v16 runtime comparison.",
 ]
 
 STAGE_ORDER = ["T-30", "T-14", "T-7", "T-3", "T-1", "T-0"]  # the countdown, earliest first
