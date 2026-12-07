@@ -2,26 +2,33 @@
 
 Newest first. One entry per working session or logical change. Records what changed in each session.
 
+## 2026-12-07 — Reconcile T-14 status before real-site validation
+- Commit: uncommitted
+- Changed: docs/DEVLOG.md.
+- Why: distinguish completed implementation work from the single remaining real-site validation step.
+- Tests: documentation-only change.
+- Open: run T-14 only against an identified restored v15 site; after successful validation, prepare the v1.1 release.
+
 ## 2026-12-07 — Harden T-14 before real-site validation
-- Commit: pending
+- Commit: 2e28082 (Harden T-14 data validation)
 - Changed: MariaDB result transport, T-14 coverage tests, report limitations and README roadmap.
 - Why: preserve multiline saved scripts, enforce clean/violation coverage for every data rule, and state current capabilities accurately.
 - Tests: 333 passed; ruff check, ruff format --check and mypy clean; verified `tminus data --help`.
 - Open: run T-14 only against an identified restored v15 site.
 
 ## 2026-12-04 — First T-14 read-only data checks
-- Commit: pending
+- Commit: df7e8ba (Implemented the first complete, safe T-14 data-check milestone)
 - Changed: data-check engine, CLI, T-14 rules, reports, tests and documentation.
 - Why: inspect an explicitly restored v15 site safely before a v16 rehearsal, without importing Frappe or changing database data.
 - Tests: 329 passed; ruff check, ruff format --check and mypy clean; verified `tminus data --help`.
-- Open: verify additional data checks against v16 source before adding them.
+- Open: completed by the follow-up Custom Field collision check; other data checks remain future work.
 
 ## 2026-12-04 — T-14 Custom Field collision check
-- Commit: pending
+- Commit: f2e2ffe (Check custom field collisions against v16 source)
 - Changed: data-check engine, CLI, T-14 rule, tests and documentation.
 - Why: detect site Custom Fields that conflict with standard fields from explicitly supplied v16 source, without hard-coding or guessing the target schema.
 - Tests: 331 passed; ruff check, ruff format --check and mypy clean; verified `tminus data --help`.
-- Open: verify Repost Allowed Types, ISO country values and holiday-list assignments before adding them.
+- Open: optional future checks; do not add them until their v16 behaviour is verified from source.
 
 ## 2026-12-04 — Prepare v1.0.2 release
 - Commit: fda20d2 (release preparation)
@@ -31,11 +38,11 @@ Newest first. One entry per working session or logical change. Records what chan
 - Open: finalize release labels, then create and push the `v1.0.2` tag.
 
 ## 2026-12-04 — Finalize v1.0.2 release labels
-- Commit: pending
+- Commit: e5e9a23 (Finalize v1.0.2 release metadata)
 - Changed: README.md, CHANGELOG.md, docs/{gap-analysis,releasing,roadmap,DEVLOG}.md
 - Why: label v1.0.2 consistently as the published release before creating its release tag.
 - Tests: documentation-only change; prior release validation remains green.
-- Open: create and push the `v1.0.2` tag.
+- Open: completed; `v1.0.2` was published.
 
 ## 2026-12-03 — Structured PDF upgrade report
 - Commit: uncommitted
