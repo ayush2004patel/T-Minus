@@ -1,5 +1,6 @@
 """Tests for read-only T-14 data checks without a live database."""
 
+import json
 from collections.abc import Iterable
 from pathlib import Path
 
@@ -111,8 +112,19 @@ def test_site_config_requires_connection_fields(tmp_path: Path) -> None:
     site = tmp_path / "site"
     site.mkdir()
     (site / "site_config.json").write_text('{"db_name": "site"}')
-    with pytest.raises(DataCheckError, match="db_user, db_password"):
+    with pytest.raises(DataCheckError, match="missing db_password"):
         SiteDatabase.from_site(site)
+
+
+@pytest.mark.parametrize(("extra", "user"), [({}, "site"), ({"db_user": "other"}, "other")])
+def test_site_config_user_defaults_to_database_name(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, extra: dict[str, str], user: str
+) -> None:
+    """Frappe v15 writes no db_user and logs in with the database name."""
+    monkeypatch.setattr("shutil.which", lambda name: name)
+    config = {"db_name": "site", "db_password": "secret", **extra}
+    (tmp_path / "site_config.json").write_text(json.dumps(config))
+    assert SiteDatabase.from_site(tmp_path).user == user
 
 
 def test_database_rejects_non_select_queries() -> None:

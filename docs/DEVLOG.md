@@ -2,6 +2,13 @@
 
 Newest first. One entry per working session or logical change. Records what changed in each session.
 
+## 2026-12-31 — Validate T-14 on a restored v15 site
+- Commit: this commit (fix: connect to Frappe v15 sites without db_user)
+- Changed: engine/data_check.py, tests/test_data_check.py, README.md, CHANGELOG.md, docs/DEVLOG.md.
+- Why: `tminus data` refused standard v15 sites because it required `db_user`. Frappe v15 never writes it and logs in with `db_name`, so that is now the default.
+- Tests: 473 passed; ruff check, ruff format --check and mypy clean. Run on a restored v15 site confirmed by its owner: complete, 14 tables, 1 error (a Custom Field collision), exit 1; result matched separate read-only SQL.
+- Open: S3 Backup Settings and Dropbox Settings are Single DocTypes without a table, so the removed-DocType check can never report them. Custom Fields on HRMS DocTypes were not compared (no v16 HRMS source available). Both limits are in the README.
+
 ## 2026-12-31 — Prepare v1.1.0 release
 - Commit: this commit (chore: prepare v1.1.0 release)
 - Changed: pyproject.toml, src/tminus/__init__.py, README.md, CHANGELOG.md, docs/{gap-analysis,releasing,roadmap,DEVLOG}.md.

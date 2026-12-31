@@ -10,6 +10,8 @@
 - **Changed exit code:** an incomplete scan, or one that checked nothing, now exits 3, even if it has
   findings and with `--fail-on never`. An unexpected error exits 3 instead of 1.
 - `--write-baseline` refuses an incomplete scan and leaves an existing baseline unchanged.
+- Connect to standard Frappe v15 sites: `data` uses `db_name` as the database user if
+  `site_config.json` has no `db_user`, as Frappe v15 does.
 - Fix `data --target-app`, which crashed on real Frappe and ERPNext source. Unusable DocType files
   and folders without DocTypes are reported as incomplete.
 - Check saved scripts that contain control characters, and report files whose names are not UTF-8.

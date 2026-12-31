@@ -68,7 +68,7 @@ class SiteDatabase:
             raise DataCheckError(f"site_config.json not found in {site}") from exc
         except json.JSONDecodeError as exc:
             raise DataCheckError(f"invalid site_config.json in {site}: {exc.msg}") from exc
-        required = ("db_name", "db_user", "db_password")
+        required = ("db_name", "db_password")
         missing = [
             key for key in required if not isinstance(config.get(key), str) or not config[key]
         ]
@@ -83,7 +83,7 @@ class SiteDatabase:
             raise DataCheckError("site_config.json has an invalid db_port") from exc
         return cls(
             database=config["db_name"],
-            user=config["db_user"],
+            user=str(config.get("db_user") or config["db_name"]),  # v15 logs in as db_name
             password=config["db_password"],
             host=str(config.get("db_host", "localhost")),
             port=port,

@@ -309,6 +309,10 @@ T-MINUS does not yet check:
 - Repost Allowed Types, ISO country values, or holiday-list assignments. These need separately
   verified v16 data rules.
 - Site-saved Print Formats and other database customisations not listed above.
+- S3 Backup Settings and Dropbox Settings. They are Single DocTypes without a table of their own, so
+  `tminus data` lists them as “not present” even if they are configured. Check them by hand.
+- Custom Fields on DocTypes of an app you did not pass with `--target-app`. HRMS DocTypes are compared
+  only if you supply v16 HRMS source, and this has not yet been validated on a real site with HRMS.
 - `bench migrate`, migration-log analysis, or rehearsal timing.
 - Runtime behavior differences such as permissions and report totals.
 - JavaScript in shared controller classes or child-table rows in print formats.
