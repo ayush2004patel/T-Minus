@@ -2,6 +2,15 @@
 
 Newest first. One entry per working session or logical change. Records what changed in each session.
 
+## 2026-12-31 — Project setup and documentation corrections
+- Commit: this commit (docs: add Claude Code guidance and correct project documentation)
+- Changed: CLAUDE.md (new), AGENTS.md, README.md, docs/{architecture,DEVLOG}.md.
+- Why: add Claude Code guidance that imports AGENTS.md; correct the rules path, the README site-access description and the Custom Field collision status.
+- Safety section: docs/architecture.md now covers saved reports, baselines, temporary credentials files and the limits of the `SELECT` guard, checked against the code and with a stub database client.
+- Test counts: the 2026-12-04 and 2026-12-07 T-14 entries record 329, 331 and 333 passed, each 14 too high. Re-running those commits and their CI logs both give 315 (df7e8ba), 317 (f2e2ffe) and 319 (2e28082). No tests were lost; the origin of the extra 14 is unknown.
+- Tests: 319 passed; ruff check, ruff format --check and mypy clean.
+- Open: run T-14 only against an identified restored v15 site; after successful validation, prepare the v1.1 release.
+
 ## 2026-12-07 — Reconcile T-14 status before real-site validation
 - Commit: uncommitted
 - Changed: docs/DEVLOG.md.

@@ -10,8 +10,10 @@
 [![CI](https://github.com/ayush2004patel/T-Minus/actions/workflows/ci.yml/badge.svg)](https://github.com/ayush2004patel/T-Minus/actions/workflows/ci.yml)
 
 T-MINUS is a read-only Python CLI that identifies known compatibility risks before upgrading a
-Frappe/ERPNext custom app from **v15 to v16**. It scans source code and app packaging; it never
-connects to, changes, or migrates a site.
+Frappe/ERPNext custom app from **v15 to v16**. `tminus scan` statically checks source code
+and app packaging without connecting to a site. `tminus data` runs `SELECT`-only checks on a site
+database, and only after you confirm it is a restored copy; never point it at production. T-MINUS
+never changes or migrates a site.
 
 **Current release:** [PyPI](https://pypi.org/project/tminus/) ·
 [GitHub repository](https://github.com/ayush2004patel/T-Minus) ·

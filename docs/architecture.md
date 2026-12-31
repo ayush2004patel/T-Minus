@@ -14,7 +14,7 @@ T-MINUS is a read-only Python package (`src/tminus/`). The core never imports `f
 | `engine/scanners/` | app-level passes: `hooks`, `js_ast`, `print_format`, `packaging` |
 | `engine/frappe_refs.py`, `sql_refs.py`, `jinja_refs.py`, `js_refs.py` | find DocType/field references in Python, SQL text, Jinja, JavaScript |
 | `engine/app_packaging.py`, `versions.py`, `env_check.py` | packaging facts, version ranges, `tminus env` |
-| `engine/data_check.py` | fixed SELECT queries against an explicitly restored site database (T-14) |
+| `engine/data_check.py` | fixed SELECT queries against an explicitly restored site database (T-14), including Custom Field collisions with v16 source given by `--target-app` |
 | `engine/baseline.py`, `report/` | baselines and text, JSON, HTML, PDF and SARIF reports |
 | `rules/v16/*.yaml` | the rules (data) |
 
@@ -26,13 +26,28 @@ T-MINUS is a read-only Python package (`src/tminus/`). The core never imports `f
 4. Standard print formats (JSON + Jinja template).
 5. App packaging (`pyproject.toml`, `setup.py`, `requirements.txt`, `package.json`).
 
-Then the baseline is applied, the report is printed, and the exit code is set.
+Then the baseline is applied, the report is printed or saved, and the exit code is set.
 
 ## Safety
 
-Read-only: nothing is written except an optional baseline file you ask for. `frappe`,
-`erpnext` and `hrms` themselves are skipped as upstream apps where their v15 files would only
-add noise.
+T-MINUS never modifies the scanned app or the site, and never runs the code it scans. It writes
+only these files:
+
+- **Reports** (`scan`, `data`): HTML, PDF and SARIF are saved to `~/Downloads` by default (created
+  if missing); `--output` saves any format to a path you choose. An existing file at that path is
+  overwritten. Text and JSON are only printed unless `--output` is given.
+- **Baselines** (`scan`): only with `--write-baseline`, at the path you give.
+- **Temporary credentials** (`data`): each query writes the database login to a file in the system
+  temp folder, readable only by its owner, so the password never appears in process arguments. It
+  is deleted when the query ends, even if the query fails; a killed process can leave it behind.
+
+`tminus data` refuses to connect without `--restored-copy`, but cannot verify that claim. It logs
+in with the site's own database user and runs only the fixed `SELECT` queries in `data_check.py`.
+A guard rejects any query that does not start with `SELECT`; it is not a full SQL check, so new
+queries must be reviewed as read-only.
+
+`frappe`, `erpnext` and `hrms` themselves are skipped by the packaging and removed-hook
+(`hook_defined`) rules, where their v15 files would only add noise; other rules still scan them.
 
 ## Exit codes
 
@@ -40,6 +55,5 @@ add noise.
 
 ## Not built yet
 
-Additional T-14 checks (target-standard-field clashes and more site data), the migrate runner
-(T-7), rehearsal and cutover (T-1/T-0), the Frappe app, differential tests and codemods. See
-`roadmap.md`.
+Additional T-14 site-data checks, the migrate runner (T-7), rehearsal and cutover (T-1/T-0), the
+Frappe app, differential tests and codemods. See `roadmap.md`.

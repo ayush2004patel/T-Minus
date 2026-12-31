@@ -1,7 +1,7 @@
 # AGENTS.md — rules for coding agents working on or with T-MINUS
 
 ## Working on T-MINUS itself
-1. Rules are data (`rules/<target>/*.yaml`). Adding a rule must never need an engine change; if it does, extend a match type instead.
+1. Rules are data (`src/tminus/rules/<target>/*.yaml`). Adding a rule must never need an engine change; if it does, extend a match type instead.
 2. Every rule needs: a source reference, a violation fixture, a clean fixture. `tests/test_rule_coverage.py` fails otherwise.
 3. Verify each claim against framework source or a merged PR before writing the rule. Do not rely on memory.
 4. Core must not import `frappe`. Anything needing live Frappe lives in `tminus_app`.
