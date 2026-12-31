@@ -19,7 +19,6 @@ from tminus.engine.loader import RuleLoadError, UnknownTargetError, load_rules, 
 from tminus.engine.models import SEVERITY_ORDER, ScanResult, printable
 from tminus.engine.runner import scan_path
 from tminus.report.files import default_report_path, open_report, write_report
-from tminus.report.pdf import render_pdf
 from tminus.report.render import render_html, render_json, render_sarif, render_text
 
 app = typer.Typer(help="Count down to a clean Frappe/ERPNext upgrade.", no_args_is_help=True)
@@ -89,6 +88,11 @@ def _refuse_incomplete_baseline(result: ScanResult, path: Path) -> None:
         for line in result.incomplete:
             typer.echo(f"  - {line}", err=True)
         raise typer.Exit(EXIT_FAILED)
+
+
+def _report_name(path: Path) -> str:
+    """Name shown in HTML and PDF reports; `tminus scan .` uses the folder's real name."""
+    return printable(path.name or path.resolve().name)
 
 
 def _exit_for(result: ScanResult, fail_on: FailOn) -> None:
@@ -183,9 +187,11 @@ def scan(
     if fmt == OutputFormat.json:
         report = render_json(result, target)
     elif fmt == OutputFormat.html:
-        report = render_html(result, target, rules, app_name=printable(path.name))
+        report = render_html(result, target, rules, app_name=_report_name(path))
     elif fmt == OutputFormat.pdf:
-        report = render_pdf(result, target, rules, app_name=printable(path.name))
+        from tminus.report.pdf import render_pdf  # reportlab is slow to import
+
+        report = render_pdf(result, target, rules, app_name=_report_name(path))
     elif fmt == OutputFormat.sarif:
         report = render_sarif(result, target, rules, path)
     else:
@@ -279,9 +285,11 @@ def data(
     if fmt == OutputFormat.json:
         report = render_json(result, target)
     elif fmt == OutputFormat.html:
-        report = render_html(result, target, rules, app_name=printable(site.name))
+        report = render_html(result, target, rules, app_name=_report_name(site))
     elif fmt == OutputFormat.pdf:
-        report = render_pdf(result, target, rules, app_name=printable(site.name))
+        from tminus.report.pdf import render_pdf  # reportlab is slow to import
+
+        report = render_pdf(result, target, rules, app_name=_report_name(site))
     elif fmt == OutputFormat.sarif:
         report = render_sarif(result, target, rules, site)
     else:

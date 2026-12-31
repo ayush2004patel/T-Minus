@@ -2,6 +2,13 @@
 
 Newest first. One entry per working session or logical change. Records what changed in each session.
 
+## 2026-12-31 — HTML and PDF report redesign
+- Commit: this commit (feat: redesign PDF and HTML compatibility reports)
+- Changed: report/{render,pdf,html_assets}.py, cli/main.py, tests/test_report_design.py, CHANGELOG.md, docs/DEVLOG.md.
+- Why: make both reports readable for developers and consultants, with the same content and order. The PDF overview and action plan listed the same rules and are now one table.
+- Also: `scan .` shows the folder name in HTML and PDF; reportlab is imported only for PDF. Characters the built-in PDF fonts lack are shown as `\uXXXX` in the PDF.
+- Tests: 471 passed; ruff check, ruff format --check and mypy clean. Sample reports with an incomplete scan inspected in Firefox and as PDF pages; text, JSON and SARIF output on the fixtures is identical to main.
+
 ## 2026-12-31 — Batch 1 accepted, final cleanup (NB-1 to NB-5)
 - Commit: this commit (fix: improve scanner reliability and incomplete scan handling)
 - Changed: cli/main.py (`--write-baseline` help), tests/test_scan_reliability.py (timeout for the named-pipe test), docs/DEVLOG.md.

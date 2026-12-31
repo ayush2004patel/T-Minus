@@ -18,6 +18,11 @@
   aborts `data`. Every report format lists what could not be checked.
 - Scan `*.bundle.js` files, and packages named `build`, `dist` or `env`. Named pipes and broken links
   are reported, not opened.
+- Redesign the HTML and PDF reports with one shared structure: scan date, executive summary,
+  incomplete-scan warning, and one section per rule with every location grouped by file.
+- HTML reports gain search, severity filters, expandable rules, a finding sidebar and references, and
+  still work offline. PDF reports gain `Page x of y`, links from the overview to each rule, and code or
+  paths of any length without clipping.
 - Reject target names that are not a rule folder, and targets without rules.
 
 ## 1.0.2 (2026-12-04)

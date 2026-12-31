@@ -1,599 +1,429 @@
-"""Create a structured PDF version of a T-MINUS scan report."""
+"""Create a paginated A4 PDF version of a T-MINUS scan report."""
 
 from __future__ import annotations
 
+import re
 from collections import Counter
-from collections.abc import Callable, Sequence
+from collections.abc import Mapping, Sequence
+from datetime import date
 from html import escape
 from io import BytesIO
+from itertools import groupby
+from typing import Any
+
+from reportlab.graphics.shapes import Drawing, Rect, String  # type: ignore[import-untyped]
+from reportlab.lib.colors import HexColor, white  # type: ignore[import-untyped]
+from reportlab.lib.pagesizes import A4  # type: ignore[import-untyped]
+from reportlab.lib.styles import ParagraphStyle  # type: ignore[import-untyped]
+from reportlab.lib.units import mm  # type: ignore[import-untyped]
+from reportlab.pdfgen.canvas import Canvas  # type: ignore[import-untyped]
+from reportlab.platypus import (  # type: ignore[import-untyped]
+    CondPageBreak,
+    KeepTogether,
+    Paragraph,
+    SimpleDocTemplate,
+    Spacer,
+    Table,
+    TableStyle,
+)
 
 from tminus.engine.models import Finding, Rule, ScanResult
-from tminus.report.render import incomplete_text
+from tminus.report.render import (
+    ALERT_ITEMS,
+    CATEGORY_LABELS,
+    CHECKLIST,
+    NAVY,
+    OK_COLOR,
+    PRIORITIES,
+    SEVERITIES,
+    SEVERITY_COLORS,
+    SEVERITY_HEADINGS,
+    SEVERITY_TINTS,
+    group_findings,
+    incomplete_text,
+    limitations,
+    link_urls,
+    next_steps,
+    not_checked_lines,
+    report_metadata,
+    report_status,
+    report_summary,
+    rule_facts,
+)
 
-SEVERITIES = ("error", "warning", "info")
-HEADINGS = {
-    "error": ("Errors", "ACTION REQUIRED", "#cf222e"),
-    "warning": ("Warnings", "REVIEW REQUIRED", "#9a6700"),
-    "info": ("Information", "BEHAVIOR REVIEW", "#0969da"),
-}
-CATEGORY_LABELS = {
-    "data": "Data safety",
-    "loud": "Fails visibly",
-    "quiet": "Fails when used",
-    "silent": "Can change behavior",
-}
-CATEGORY_COLORS = {
-    "data": "#8250df",
-    "loud": "#cf222e",
-    "quiet": "#9a6700",
-    "silent": "#0969da",
-}
+MARGIN = 16 * mm
+WIDTH = A4[0] - 2 * MARGIN  # usable width; every table adds up to this
+MUTED = "#57606a"
+BORDER = HexColor("#d0d7de")
+PALE = HexColor("#f6f8fa")
+LONG_SNIPPET = 400  # characters; longer code may be split over pages
+_CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
+
+BODY = ParagraphStyle("Body", fontName="Helvetica", fontSize=9.5, leading=13.5, spaceAfter=4)
+SMALL = ParagraphStyle("Small", BODY, fontSize=8, leading=11, textColor=MUTED, spaceAfter=2)
+ITEM = ParagraphStyle("Item", BODY, leftIndent=14, bulletIndent=3, spaceAfter=3)
+SECTION = ParagraphStyle(
+    "Section",
+    BODY,
+    fontName="Helvetica-Bold",
+    fontSize=15,
+    leading=19,
+    textColor=NAVY,
+    spaceBefore=16,
+    spaceAfter=7,
+    keepWithNext=1,
+)
+SUBHEAD = ParagraphStyle(
+    "Subhead", BODY, fontName="Helvetica-Bold", spaceBefore=7, spaceAfter=2, keepWithNext=1
+)
+CELL = ParagraphStyle("Cell", BODY, fontSize=9, leading=12, spaceAfter=0)
+HEAD_CELL = ParagraphStyle("HeadCell", CELL, fontName="Helvetica-Bold", textColor=white)
+COUNT = ParagraphStyle("Count", CELL, fontName="Helvetica-Bold", fontSize=20, leading=25)
+RULE_TITLE = ParagraphStyle("RuleTitle", CELL, fontName="Helvetica-Bold", fontSize=11, leading=14.5)
+# wordWrap="CJK" lets paths and code break at any character, so nothing runs off the page
+FILE = ParagraphStyle(
+    "File",
+    BODY,
+    fontName="Courier-Bold",
+    fontSize=8,
+    leading=11,
+    spaceBefore=6,
+    spaceAfter=3,
+    wordWrap="CJK",
+    keepWithNext=1,
+)
+CODE = ParagraphStyle(
+    "Code",
+    BODY,
+    fontName="Courier",
+    fontSize=8,
+    leading=10.5,
+    leftIndent=40,
+    rightIndent=3,
+    backColor=PALE,
+    borderPadding=(2, 3, 2, 3),
+    bulletFontName="Courier",
+    bulletFontSize=8,
+    bulletColor=MUTED,
+    spaceBefore=3,
+    spaceAfter=5,
+    wordWrap="CJK",
+)
+CODE_WITH_CONTEXT = ParagraphStyle("CodeWithContext", CODE, keepWithNext=1)
+CONTEXT = ParagraphStyle("Context", SMALL, leftIndent=40, spaceAfter=6)
+
+GRID = [
+    ("BOX", (0, 0), (-1, -1), 0.5, BORDER),
+    ("INNERGRID", (0, 0), (-1, -1), 0.25, BORDER),
+    ("VALIGN", (0, 0), (-1, -1), "TOP"),
+    ("LEFTPADDING", (0, 0), (-1, -1), 7),
+    ("RIGHTPADDING", (0, 0), (-1, -1), 7),
+    ("TOPPADDING", (0, 0), (-1, -1), 5),
+    ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+]
 
 
 def render_pdf(
-    result: ScanResult, target: str, rules: Sequence[Rule] = (), app_name: str | None = None
+    result: ScanResult,
+    target: str,
+    rules: Sequence[Rule] = (),
+    app_name: str | None = None,
+    scanned_on: date | None = None,
 ) -> bytes:
-    """Return a paginated, stakeholder-friendly PDF with all scan evidence."""
-    from reportlab.lib import colors  # type: ignore[import-untyped]
-    from reportlab.lib.enums import TA_CENTER  # type: ignore[import-untyped]
-    from reportlab.lib.pagesizes import A4  # type: ignore[import-untyped]
-    from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet  # type: ignore[import-untyped]
-    from reportlab.lib.units import mm  # type: ignore[import-untyped]
-    from reportlab.platypus import (  # type: ignore[import-untyped]
-        HRFlowable,
-        Paragraph,
-        SimpleDocTemplate,
-        Spacer,
-    )
+    """Return a paginated PDF with the same content and order as the HTML report."""
+    rule_map = {rule.id: rule for rule in rules}
+    groups = group_findings(result.findings)
+    facts = report_metadata(result, target, app_name, scanned_on)
+    story: list[Any] = [
+        *_title_block(target, facts),
+        Paragraph("Executive summary", SECTION),
+        *_summary(result, target),
+    ]
+    if result.findings:
+        # the table may start here and continue on the next page, so do not keep it with its heading
+        table_section = ParagraphStyle("TableSection", SECTION, keepWithNext=0)
+        story.append(CondPageBreak(40 * mm))
+        story.append(Paragraph("Findings overview and action plan", table_section))
+        story.extend(_overview(result, groups, rule_map))
+        story.append(Paragraph("Detailed findings", SECTION))
+        for severity in SEVERITIES:
+            heading = [_severity_heading(severity)]  # kept on one page with the first rule
+            for rule_id, group in groups[severity]:
+                story.extend(_rule_group(severity, rule_id, group, rule_map.get(rule_id), heading))
+                heading = []
+    box = '<font name="ZapfDingbats">\u274f</font>'
+    checklist = [Paragraph(f"{box}&nbsp; {item}", BODY) for item in CHECKLIST]
+    story.append(KeepTogether([Paragraph("Upgrade readiness checklist", SECTION), *checklist]))
+    story.append(Paragraph("Scan coverage and limitations", SECTION))
+    story.append(Paragraph(limitations(result), BODY))
+    if result.incomplete:
+        story.append(Paragraph("Incomplete: could not be fully checked", SUBHEAD))
+        story.extend(_bullets(result.incomplete))
+    story.append(Paragraph("Not checked", SUBHEAD))
+    story.extend(_bullets(not_checked_lines(result)))
 
-    styles = getSampleStyleSheet()
-    navy = colors.HexColor("#0f2742")
-    body = ParagraphStyle("TMBody", parent=styles["BodyText"], fontSize=9, leading=13, spaceAfter=6)
-    title = ParagraphStyle(
-        "TMTitle", parent=styles["Title"], textColor=navy, fontSize=25, leading=29
-    )
-    subtitle = ParagraphStyle(
-        "TMSubtitle", parent=body, textColor=colors.HexColor("#57606a"), fontSize=12
-    )
-    section = ParagraphStyle(
-        "TMSection",
-        parent=styles["Heading2"],
-        textColor=navy,
-        fontSize=16,
-        leading=20,
-        spaceBefore=16,
-    )
-    rule = ParagraphStyle(
-        "TMRule", parent=styles["Heading3"], textColor=navy, fontSize=12, leading=15
-    )
-    label = ParagraphStyle("TMLabel", parent=body, textColor=colors.HexColor("#57606a"), fontSize=8)
-    centered = ParagraphStyle("TMCentred", parent=body, alignment=TA_CENTER, fontSize=9, leading=12)
-    count = ParagraphStyle("TMCount", parent=centered, fontSize=18, leading=22, textColor=navy)
-    code = ParagraphStyle(
-        "TMCode",
-        parent=body,
-        backColor=colors.HexColor("#f6f8fa"),
-        borderColor=colors.HexColor("#d0d7de"),
-        borderWidth=0.5,
-        borderPadding=6,
-        fontName="Courier",
-        fontSize=7.5,
-        leading=10,
-        wordWrap="CJK",
-    )
-    location_code = ParagraphStyle(
-        "TMLocationCode", parent=code, fontSize=7, leading=9, borderWidth=0
-    )
     stream = BytesIO()
     document = SimpleDocTemplate(
         stream,
         pagesize=A4,
-        rightMargin=15 * mm,
-        leftMargin=15 * mm,
+        leftMargin=MARGIN - 6,  # the frame adds 6 points of padding on each side
+        rightMargin=MARGIN - 6,
         topMargin=16 * mm,
-        bottomMargin=18 * mm,
-        title="T-MINUS upgrade readiness report",
+        bottomMargin=20 * mm,
+        title=f"{_drawable(facts[0][1])} - T-MINUS upgrade compatibility report",
         author="T-MINUS",
     )
-    titles = {item.id: item.title for item in rules}
-    rule_map = {item.id: item for item in rules}
-    name = app_name or "application"
-    counts: Counter[str] = Counter(str(item.severity) for item in result.findings)
-    overall = "error" if counts["error"] else "warning" if counts["warning"] else "info"
-    story: list[object] = [
-        Paragraph("T-MINUS", title),
-        Paragraph("Frappe / ERPNext Upgrade Readiness Report", subtitle),
-        Spacer(1, 5),
-        HRFlowable(width="100%", thickness=2, color=navy),
-        Spacer(1, 8),
-        _metadata_table(target, name, result.files_scanned, result.check_kind, label, body),
-        Paragraph("1. Executive Summary", section),
-        *_executive_summary(result, counts, overall, body, centered, count),
-        Paragraph("2. Findings Overview", section),
-        *_overview_table(result.findings, titles, body, centered),
-        *_category_chart(result.findings, body),
-        Paragraph("3. Detailed Findings", section),
-    ]
-    for severity in SEVERITIES:
-        findings = [item for item in result.findings if item.severity == severity]
-        if findings:
-            story.extend(
-                _groups(
-                    severity,
-                    findings,
-                    titles,
-                    rule_map,
-                    section,
-                    rule,
-                    body,
-                    label,
-                    code,
-                    location_code,
-                )
-            )
-    story.extend(
-        [
-            Paragraph("4. Recommended Action Plan", section),
-            *_action_plan(result.findings, titles, body, centered),
-            Paragraph("5. Upgrade Readiness Checklist", section),
-            Paragraph(
-                "&#9744; Resolve all compatibility errors.<br/>"
-                "&#9744; Review all warnings and behavior findings.<br/>"
-                "&#9744; Verify application dependencies and the target environment.<br/>"
-                "&#9744; Restore a backup in a test environment.<br/>"
-                "&#9744; Perform a migration rehearsal and read the complete log.<br/>"
-                "&#9744; Test critical workflows as a normal user.<br/>"
-                "&#9744; Approve the production upgrade and rollback plan.",
-                body,
-            ),
-            Paragraph("6. Scan Limitations", section),
-            Paragraph(
-                _limitations(result.check_kind),
-                body,
-            ),
-            *_not_checked(result, body),
-        ]
-    )
-    document.build(story, onFirstPage=_footer(name), onLaterPages=_footer(name))
+    footer = f"T-MINUS | {facts[0][1]} | v15 to {target} | {facts[2][1]}"
+    document.build(story, canvasmaker=_canvas_with_footer(_drawable(footer)))
     return stream.getvalue()
 
 
-def _metadata_table(
-    target: str, name: str, files_scanned: int, check_kind: str, label: object, body: object
-) -> object:
-    """Build the metadata table shown below the PDF title."""
-    from reportlab.lib import colors
-    from reportlab.platypus import Paragraph, Table, TableStyle
+def _drawable(text: str) -> str:
+    """Show characters the built-in PDF fonts lack as escapes instead of black boxes."""
+    text = text.expandtabs(4).encode("cp1252", "backslashreplace").decode("cp1252")
+    return _CONTROL.sub(lambda m: f"\\x{ord(m[0]):02x}", text)
 
-    rows = [
+
+def _text(text: str) -> str:
+    """Escape text from the scan or a rule for use in a Paragraph."""
+    return escape(_drawable(text))
+
+
+def _code(text: str) -> str:
+    """Escape code and keep its line breaks and repeated spaces."""
+    return _text(text).replace("  ", "\xa0 ").replace("\n", "<br/>")
+
+
+def _bullets(lines: Sequence[str]) -> list[Any]:
+    """A plain bulleted list."""
+    return [Paragraph(_text(line), ITEM, bulletText="\u2022") for line in lines]
+
+
+def _title_block(target: str, facts: Sequence[tuple[str, str]]) -> list[Any]:
+    """Navy title band and the metadata grid below it."""
+    title = ParagraphStyle("Title", HEAD_CELL, fontSize=21, leading=27)
+    subtitle = ParagraphStyle("Subtitle", CELL, fontSize=10, leading=14, textColor="#c9d6e4")
+    band = Table(
         [
-            Paragraph("TARGET", label),
-            Paragraph("APPLICATION", label),
-            Paragraph("SCAN TYPE", label),
+            [Paragraph("Upgrade Compatibility Report", title)],
+            [Paragraph(f"T-MINUS | Frappe / ERPNext v15 to {_text(target)}", subtitle)],
         ],
-        [
-            Paragraph(f"v15 to {escape(target)}", body),
-            Paragraph(escape(name), body),
-            Paragraph(
-                "T-14 Read-only Data Check" if check_kind == "data" else "T-30 Static Analysis",
-                body,
-            ),
-        ],
-        [Paragraph("TABLES CHECKED" if check_kind == "data" else "FILES SCANNED", label), "", ""],
-        [Paragraph(str(files_scanned), body), "", ""],
-    ]
-    table = Table(rows, colWidths=[60 * 2.83, 60 * 2.83, 60 * 2.83])
-    table.setStyle(
+        colWidths=[WIDTH],
+    )
+    band.setStyle(
         TableStyle(
             [
-                ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#f6f8fa")),
-                ("BOX", (0, 0), (-1, -1), 0.5, colors.HexColor("#d0d7de")),
-                ("INNERGRID", (0, 0), (-1, -1), 0.25, colors.HexColor("#d0d7de")),
-                ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-                ("LEFTPADDING", (0, 0), (-1, -1), 8),
-                ("RIGHTPADDING", (0, 0), (-1, -1), 8),
-                ("TOPPADDING", (0, 0), (-1, -1), 5),
-                ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
-                ("SPAN", (0, 2), (2, 2)),
-                ("SPAN", (0, 3), (2, 3)),
+                ("BACKGROUND", (0, 0), (-1, -1), HexColor(NAVY)),
+                ("LEFTPADDING", (0, 0), (-1, -1), 14),
+                ("TOPPADDING", (0, 0), (-1, 0), 14),
+                ("BOTTOMPADDING", (0, 1), (-1, 1), 14),
             ]
         )
     )
-    return table
+    cells = [
+        [
+            Paragraph(label.upper(), SMALL),
+            Paragraph(f"<b>{_text(value)}</b>", ParagraphStyle("Fact", CELL, wordWrap="CJK")),
+        ]
+        for label, value in facts
+    ]
+    grid = Table([cells[:3], cells[3:]], colWidths=[WIDTH / 3] * 3)
+    grid.setStyle(TableStyle([*GRID, ("BACKGROUND", (0, 0), (-1, -1), PALE)]))
+    return [band, Spacer(1, 8), grid]
 
 
-def _limitations(check_kind: str) -> str:
-    """State the limits of a source scan or a database data check accurately."""
-    if check_kind == "data":
-        return (
-            "This report used read-only SELECT queries against a restored database. It does not "
-            "change data, run migration patches, prove data survival, or validate runtime business "
-            "behavior. A clean report does not guarantee a successful upgrade."
-        )
-    return (
-        "This report is based on static source-code analysis. It does not validate live database "
-        "records, database-stored scripts, migration execution, or runtime business behavior. A "
-        "clean report does not guarantee a successful upgrade."
-    )
-
-
-def _not_checked(result: ScanResult, body: object) -> list[object]:
-    """List what this scan could not check, failures first."""
-    from reportlab.platypus import Paragraph
-
-    lines = [("Incomplete", line) for line in result.incomplete]
-    lines += [("Not checked", line) for line in result.limits]
-    return [Paragraph(f"<b>{label}:</b> {escape(line)}", body) for label, line in lines]
-
-
-def _executive_summary(
-    result: ScanResult,
-    counts: Counter[str],
-    overall: str,
-    body: object,
-    centered: object,
-    count: object,
-) -> list[object]:
-    """Build the result statement and severity-count cards."""
-    from reportlab.lib import colors
-    from reportlab.platypus import Paragraph, Spacer, Table, TableStyle
-
-    _, status, color = HEADINGS[overall]
-    result_text = (
-        "No known compatibility findings were identified by the current rules."
-        if not result.findings
-        else "The application contains known compatibility risks that should be resolved before "
-        "upgrading to Frappe/ERPNext v16."
-    )
-    action_text = (
-        "Continue with a restored-site migration rehearsal; do not treat this scan as a final "
-        "upgrade approval."
-        if not result.findings
-        else "Resolve all errors, then perform a migration rehearsal in a restored test "
-        "environment before proceeding with a production upgrade."
-    )
-    if result.incomplete and not result.findings:
-        status, color = "INCOMPLETE SCAN", HEADINGS["warning"][2]
-        action_text = "Resolve the items listed under Scan Limitations, then scan again."
+def _summary(result: ScanResult, target: str) -> list[Any]:
+    """Result, severity counts, what could not be checked, and next steps."""
+    tone, status = report_status(result)
+    color = SEVERITY_COLORS.get(tone, OK_COLOR)
+    big = ParagraphStyle("Status", BODY, fontName="Helvetica-Bold", fontSize=12, spaceAfter=8)
+    out: list[Any] = [Paragraph(f'<font color="{color}">{status}</font>', big)]
+    if result.incomplete:
+        out.extend([_incomplete_alert(result), Spacer(1, 9)])
+    counts: Counter[str] = Counter(finding.severity for finding in result.findings)
     cards = [
-        [
-            Paragraph("ERRORS", centered),
-            Paragraph("WARNINGS", centered),
-            Paragraph("INFORMATION", centered),
-            Paragraph("TOTAL", centered),
-        ],
-        [
-            Paragraph(str(counts["error"]), count),
-            Paragraph(str(counts["warning"]), count),
-            Paragraph(str(counts["info"]), count),
-            Paragraph(str(len(result.findings)), count),
-        ],
+        [Paragraph(str(counts[s]), COUNT), Paragraph(SEVERITY_HEADINGS[s][0], CELL)]
+        for s in SEVERITIES
     ]
-    table = Table(cards, colWidths=[45 * 2.83] * 4)
-    table.setStyle(
-        TableStyle(
-            [
-                ("BACKGROUND", (0, 0), (0, -1), colors.HexColor("#ffebe9")),
-                ("BACKGROUND", (1, 0), (1, -1), colors.HexColor("#fff8c5")),
-                ("BACKGROUND", (2, 0), (2, -1), colors.HexColor("#ddf4ff")),
-                ("BACKGROUND", (3, 0), (3, -1), colors.HexColor("#f6f8fa")),
-                ("BOX", (0, 0), (-1, -1), 0.5, colors.HexColor("#d0d7de")),
-                ("INNERGRID", (0, 0), (-1, -1), 0.25, colors.HexColor("#d0d7de")),
-                ("TOPPADDING", (0, 0), (-1, -1), 8),
-                ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
-            ]
-        )
+    cards.append([Paragraph(str(len(result.findings)), COUNT), Paragraph("Total", CELL)])
+    table = Table([cards], colWidths=[WIDTH / 4] * 4)
+    fills = [HexColor(SEVERITY_TINTS[s]) for s in SEVERITIES] + [PALE]
+    lines = [HexColor(SEVERITY_COLORS[s]) for s in SEVERITIES] + [HexColor(MUTED)]
+    style = list(GRID)
+    for column, (fill, line) in enumerate(zip(fills, lines, strict=True)):
+        style.append(("BACKGROUND", (column, 0), (column, 0), fill))
+        style.append(("LINEABOVE", (column, 0), (column, 0), 3, line))
+    table.setStyle(TableStyle(style))
+    out.extend([table, Spacer(1, 9)])
+    out.extend(Paragraph(_text(line), BODY) for line in report_summary(result, target))
+    out.append(Paragraph("Recommended next steps", SUBHEAD))
+    out.extend(
+        Paragraph(step, ITEM, bulletText=f"{number}.")
+        for number, step in enumerate(next_steps(result), start=1)
     )
-    return [
-        Paragraph(f'<font color="{color}"><b>{status}</b></font>', body),
-        Spacer(1, 4),
-        table,
-        Spacer(1, 9),
-        Paragraph(result_text, body),
-        *([Paragraph(incomplete_text(result), body)] if result.incomplete else []),
-        Paragraph(f"<b>Recommended action:</b> {action_text}", body),
-    ]
-
-
-def _overview_table(
-    findings: list[Finding], titles: dict[str, str], body: object, centered: object
-) -> list[object]:
-    """Build the factual per-rule overview table."""
-    from reportlab.lib import colors
-    from reportlab.platypus import Paragraph, Spacer, Table, TableStyle
-
-    groups = _group_findings(findings)
-    rows: list[list[object]] = [
-        [
-            Paragraph("Compatibility issue", body),
-            Paragraph("Severity", body),
-            Paragraph("Occurrences", body),
-        ]
-    ]
-    for severity in SEVERITIES:
-        for rule_id, group in groups[severity]:
-            rows.append(
-                [
-                    Paragraph(escape(titles.get(rule_id, rule_id)), body),
-                    Paragraph(escape(severity.title()), centered),
-                    Paragraph(str(len(group)), centered),
-                ]
-            )
-    rows.append(
-        [Paragraph("<b>Total</b>", body), "", Paragraph(f"<b>{len(findings)}</b>", centered)]
-    )
-    table = Table(rows, colWidths=[115 * 2.83, 35 * 2.83, 30 * 2.83], repeatRows=1)
-    table.setStyle(
-        TableStyle(
-            [
-                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#0f2742")),
-                ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
-                ("BACKGROUND", (0, -1), (-1, -1), colors.HexColor("#f6f8fa")),
-                ("GRID", (0, 0), (-1, -1), 0.25, colors.HexColor("#d0d7de")),
-                ("VALIGN", (0, 0), (-1, -1), "TOP"),
-                ("LEFTPADDING", (0, 0), (-1, -1), 6),
-                ("RIGHTPADDING", (0, 0), (-1, -1), 6),
-                ("TOPPADDING", (0, 0), (-1, -1), 5),
-                ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
-            ]
-        )
-    )
-    return [table, Spacer(1, 9)]
-
-
-def _category_chart(findings: list[Finding], body: object) -> list[object]:
-    """Build a compact horizontal bar chart from actual finding categories."""
-    from reportlab.graphics.shapes import Drawing, Rect, String  # type: ignore[import-untyped]
-    from reportlab.lib import colors
-    from reportlab.platypus import Paragraph, Spacer
-
-    counts = Counter(str(item.category) for item in findings)
-    active = [category for category in CATEGORY_LABELS if counts[category]]
-    if not active:
-        return []
-    drawing = Drawing(500, 28 * len(active) + 12)
-    highest = max(counts[category] for category in active)
-    for index, category in enumerate(active):
-        y = drawing.height - 28 * (index + 1)
-        width = 260 * counts[category] / highest
-        drawing.add(
-            String(
-                0,
-                y + 6,
-                CATEGORY_LABELS[category],
-                fontSize=8,
-                fillColor=colors.HexColor("#57606a"),
-            )
-        )
-        drawing.add(
-            Rect(
-                140,
-                y + 2,
-                width,
-                12,
-                fillColor=colors.HexColor(CATEGORY_COLORS[category]),
-                strokeColor=None,
-            )
-        )
-        drawing.add(
-            String(
-                408,
-                y + 6,
-                str(counts[category]),
-                fontSize=8,
-                fillColor=colors.HexColor("#1f2328"),
-            )
-        )
-    return [Paragraph("<b>Findings by upgrade-impact category</b>", body), drawing, Spacer(1, 5)]
-
-
-def _groups(
-    severity: str,
-    findings: list[Finding],
-    titles: dict[str, str],
-    rule_map: dict[str, Rule],
-    section: object,
-    rule: object,
-    body: object,
-    label: object,
-    code: object,
-    location_code: object,
-) -> list[object]:
-    """Build readable, evidence-preserving cards grouped by rule."""
-    from reportlab.lib import colors
-    from reportlab.platypus import HRFlowable, KeepTogether, Paragraph, Spacer, Table, TableStyle
-
-    name, status, color = HEADINGS[severity]
-    out: list[object] = [Paragraph(f'<font color="{color}">{name}</font>', section)]
-    for number, (rule_id, group) in enumerate(_group_findings(findings)[severity], start=1):
-        first = group[0]
-        rule_data = rule_map.get(rule_id)
-        properties = [
-            [
-                Paragraph("SEVERITY", label),
-                Paragraph("UPGRADE IMPACT", label),
-                Paragraph("OCCURRENCES", label),
-            ],
-            [
-                Paragraph(escape(severity.title()), body),
-                Paragraph(escape(CATEGORY_LABELS[first.category]), body),
-                Paragraph(str(len(group)), body),
-            ],
-        ]
-        card = Table(properties, colWidths=[50 * 2.83, 70 * 2.83, 45 * 2.83])
-        card.setStyle(
-            TableStyle(
-                [
-                    ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#f6f8fa")),
-                    ("BOX", (0, 0), (-1, -1), 0.25, colors.HexColor("#d0d7de")),
-                    ("INNERGRID", (0, 0), (-1, -1), 0.25, colors.HexColor("#d0d7de")),
-                    ("TOPPADDING", (0, 0), (-1, -1), 4),
-                    ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
-                ]
-            )
-        )
-        out.append(
-            KeepTogether(
-                [
-                    Paragraph(
-                        f'<font color="{color}"><b>Finding {number:02d}</b></font> - '
-                        f"{escape(titles.get(rule_id, rule_id))}",
-                        rule,
-                    ),
-                    Paragraph(
-                        f"<b>Rule:</b> {escape(rule_id)} &nbsp;&nbsp; <b>Status:</b> {status}",
-                        label,
-                    ),
-                    card,
-                    Spacer(1, 5),
-                ]
-            )
-        )
-        out.extend(
-            [
-                Paragraph("<b>What is the problem?</b>", body),
-                Paragraph(escape(first.message), body),
-                Paragraph("<b>Recommended review</b>", body),
-                Paragraph(escape(first.replacement), body),
-                Paragraph("<b>Affected code</b>", body),
-                Paragraph(escape(first.snippet), code),
-                Paragraph("<b>Affected locations</b>", body),
-                _location_table(group, label, location_code),
-            ]
-        )
-        if rule_data and rule_data.references:
-            references = "<br/>".join(escape(reference) for reference in rule_data.references)
-            out.append(Paragraph(f"<b>References</b><br/>{references}", label))
-        out.extend(
-            [
-                Spacer(1, 7),
-                HRFlowable(width="100%", thickness=0.5, color=colors.HexColor("#d0d7de")),
-                Spacer(1, 5),
-            ]
-        )
     return out
 
 
-def _location_table(group: list[Finding], label: object, code: object) -> object:
-    """Build the all-locations table for a single rule group."""
-    from reportlab.lib import colors
-    from reportlab.platypus import Paragraph, Table, TableStyle
+def _incomplete_alert(result: ScanResult) -> Any:
+    """Highlighted box naming the first items that could not be checked."""
+    lines = [Paragraph(f"<b>{_text(incomplete_text(result))}</b>", BODY)]
+    # shortened, so the box always fits on a page; the last section has the full text
+    shown = (n if len(n) <= LONG_SNIPPET else f"{n[:LONG_SNIPPET]}..." for n in result.incomplete)
+    lines += _bullets([note for note, _ in zip(shown, range(ALERT_ITEMS), strict=False)])
+    lines.append(Paragraph("See Scan coverage and limitations for the full list.", SMALL))
+    return _bar_box(lines, "warning", SEVERITY_TINTS["warning"])
 
-    rows: list[list[object]] = [
-        [
-            Paragraph("FILE", label),
-            Paragraph("LINE", label),
-            Paragraph("CODE / TECHNICAL CONTEXT", label),
-        ]
-    ]
-    for finding in group:
-        content = escape(finding.snippet)
-        if finding.detail:
-            content += f"<br/><font color='#57606a'>Context: {escape(finding.detail)}</font>"
-        rows.append(
-            [
-                Paragraph(escape(finding.file), code),
-                Paragraph(str(finding.line), code),
-                Paragraph(content, code),
-            ]
-        )
-    table = Table(rows, colWidths=[60 * 2.83, 18 * 2.83, 87 * 2.83], repeatRows=1)
-    table.setStyle(
+
+def _bar_box(content: list[Any], severity: str, fill: str) -> Any:
+    """A filled box with a thick severity-colored bar on its left."""
+    box = Table([[content]], colWidths=[WIDTH])
+    box.setStyle(
         TableStyle(
             [
-                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#f6f8fa")),
-                ("GRID", (0, 0), (-1, -1), 0.25, colors.HexColor("#d0d7de")),
-                ("VALIGN", (0, 0), (-1, -1), "TOP"),
-                ("TOPPADDING", (0, 0), (-1, -1), 4),
-                ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
-                ("LEFTPADDING", (0, 0), (-1, -1), 4),
-                ("RIGHTPADDING", (0, 0), (-1, -1), 4),
+                ("BACKGROUND", (0, 0), (-1, -1), HexColor(fill)),
+                ("LINEBEFORE", (0, 0), (0, -1), 4, HexColor(SEVERITY_COLORS[severity])),
+                ("LEFTPADDING", (0, 0), (-1, -1), 11),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 8),
+                ("TOPPADDING", (0, 0), (-1, -1), 6),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
             ]
         )
     )
-    return table
+    return box
 
 
-def _action_plan(
-    findings: list[Finding], titles: dict[str, str], body: object, centered: object
-) -> list[object]:
-    """Build a prioritized action table from the actual grouped findings."""
-    from reportlab.lib import colors
-    from reportlab.platypus import Paragraph, Table, TableStyle
-
-    priorities = {"error": "P1", "warning": "P2", "info": "P3"}
-    rows: list[list[object]] = [
-        [
-            Paragraph("PRIORITY", body),
-            Paragraph("ACTION", body),
-            Paragraph("FINDINGS", body),
-            Paragraph("STATUS", body),
-        ]
-    ]
+def _overview(
+    result: ScanResult,
+    groups: Mapping[str, list[tuple[str, list[Finding]]]],
+    rule_map: Mapping[str, Rule],
+) -> list[Any]:
+    """Prioritized table of rules, linked to their details, and the impact categories."""
+    header = ("Priority", "Compatibility issue", "Severity", "Findings", "Status")
+    rows = [[Paragraph(name, HEAD_CELL) for name in header]]
     for severity in SEVERITIES:
-        for rule_id, group in _group_findings(findings)[severity]:
-            rows.append(
-                [
-                    Paragraph(priorities[severity], centered),
-                    Paragraph(escape(titles.get(rule_id, rule_id)), body),
-                    Paragraph(str(len(group)), centered),
-                    Paragraph("Pending review", centered),
-                ]
-            )
-    if len(rows) == 1:
-        rows.append(
-            [
-                Paragraph("-", centered),
-                Paragraph("No rule findings", body),
-                Paragraph("0", centered),
-                Paragraph("Complete", centered),
-            ]
-        )
-    table = Table(rows, colWidths=[25 * 2.83, 100 * 2.83, 25 * 2.83, 35 * 2.83], repeatRows=1)
+        for rule_id, group in groups[severity]:
+            title = rule_map[rule_id].title if rule_id in rule_map else rule_id
+            name = f'<font color="{SEVERITY_COLORS[severity]}"><b>{severity.title()}</b></font>'
+            link = f'<a href="#{severity}-{_text(rule_id)}" color="#0969da">{_text(title)}</a>'
+            texts = (PRIORITIES[severity], link, name, str(len(group)), "Pending review")
+            rows.append([Paragraph(text, CELL) for text in texts])
+    total = f"<b>{len(result.findings)}</b>"
+    rows.append([Paragraph(text, CELL) for text in ("", "<b>Total</b>", "", total, "")])
+    widths = [48, WIDTH - 48 - 58 - 56 - 82, 58, 56, 82]
+    table = Table(rows, colWidths=widths, repeatRows=1)
     table.setStyle(
         TableStyle(
             [
-                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#0f2742")),
-                ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
-                ("GRID", (0, 0), (-1, -1), 0.25, colors.HexColor("#d0d7de")),
-                ("VALIGN", (0, 0), (-1, -1), "TOP"),
-                ("TOPPADDING", (0, 0), (-1, -1), 5),
-                ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
-                ("LEFTPADDING", (0, 0), (-1, -1), 5),
-                ("RIGHTPADDING", (0, 0), (-1, -1), 5),
+                *GRID,
+                ("BACKGROUND", (0, 0), (-1, 0), HexColor(NAVY)),
+                ("BACKGROUND", (0, -1), (-1, -1), PALE),
             ]
         )
     )
-    return [table]
+    counts: Counter[str] = Counter(finding.category for finding in result.findings)
+    active = [(label, counts[key]) for key, label in CATEGORY_LABELS.items() if counts[key]]
+    chart = Drawing(WIDTH, 17 * len(active))
+    highest = max(count for _, count in active)
+    for row, (label, count) in enumerate(reversed(active)):
+        y = 17 * row + 4
+        bar = 320 * count / highest
+        chart.add(String(0, y + 1, label, fontSize=9, fillColor=HexColor("#1f2328")))
+        chart.add(Rect(120, y, bar, 9, fillColor=HexColor("#54708f"), strokeColor=None))
+        chart.add(String(126 + bar, y + 1, str(count), fontSize=9, fillColor=HexColor(MUTED)))
+    heading = Paragraph("Findings by upgrade impact", SUBHEAD)
+    return [table, Spacer(1, 6), KeepTogether([heading, chart])]
 
 
-def _group_findings(findings: list[Finding]) -> dict[str, list[tuple[str, list[Finding]]]]:
-    """Return findings grouped by severity then rule in a stable order."""
-    grouped: dict[str, dict[str, list[Finding]]] = {severity: {} for severity in SEVERITIES}
-    for finding in findings:
-        grouped[finding.severity].setdefault(finding.rule_id, []).append(finding)
-    return {
-        severity: [
-            (rule_id, sorted(group, key=lambda item: (item.file, item.line)))
-            for rule_id, group in sorted(grouped[severity].items())
-        ]
-        for severity in SEVERITIES
-    }
+def _severity_heading(severity: str) -> Any:
+    """Colored heading that starts the findings of one severity."""
+    name, _, guidance = SEVERITY_HEADINGS[severity]
+    style = ParagraphStyle("Severity", SUBHEAD, fontSize=12.5, leading=16, spaceAfter=6)
+    return Paragraph(
+        f'<font color="{SEVERITY_COLORS[severity]}">{name}</font> '
+        f'<font name="Helvetica" size="9" color="{MUTED}">&nbsp;{_text(guidance)}</font>',
+        style,
+    )
 
 
-def _footer(app_name: str) -> Callable[[object, object], None]:
-    """Return a footer callback with the application name and page number."""
+def _rule_group(
+    severity: str, rule_id: str, group: list[Finding], rule: Rule | None, heading: list[Any]
+) -> list[Any]:
+    """One rule: explanation and fix once, then every location grouped by file."""
+    first = group[0]
+    key = f"{severity}-{_text(rule_id)}"
+    count = f"{len(group)} location{'' if len(group) == 1 else 's'}"
+    facts = " | ".join(f"{label}: {_text(value)}" for label, value in rule_facts(first, rule))
+    title = [
+        Paragraph(f'<a name="{key}"/>{_text(rule.title if rule else rule_id)}', RULE_TITLE),
+        Paragraph(
+            f"Rule: {_text(rule_id)} | {severity.title()} | {count} | "
+            f"Status: {SEVERITY_HEADINGS[severity][1]}<br/>{facts}",
+            SMALL,
+        ),
+    ]
+    out: list[Any] = [
+        KeepTogether(
+            [
+                *heading,
+                _bar_box(title, severity, SEVERITY_TINTS[severity]),
+                Paragraph("Compatibility issue", SUBHEAD),
+                Paragraph(_text(first.message), BODY),
+                Paragraph("Recommended fix", SUBHEAD),
+                Paragraph(_text(first.replacement), BODY),
+            ]
+        ),
+        Paragraph("Affected locations", SUBHEAD),
+    ]
+    for file, findings in groupby(group, key=lambda f: f.file):
+        out.append(Paragraph(_text(file), FILE))
+        for finding in findings:
+            keep = finding.detail and len(finding.snippet) <= LONG_SNIPPET
+            style = CODE_WITH_CONTEXT if keep else CODE
+            out.append(Paragraph(_code(finding.snippet), style, bulletText=str(finding.line)))
+            if finding.detail:
+                out.append(Paragraph(f"Context: {_text(finding.detail)}", CONTEXT))
+    if rule is not None and rule.references:
+        out.append(Paragraph("References", SUBHEAD))
+        out.extend(Paragraph(link_urls(_drawable(ref)), SMALL) for ref in rule.references)
+    out.append(Spacer(1, 14))
+    return out
 
-    def draw(canvas: object, document: object) -> None:
-        """Draw one footer on each PDF page."""
-        from reportlab.lib import colors
-        from reportlab.lib.units import mm
 
-        canvas.setStrokeColor(colors.HexColor("#d0d7de"))  # type: ignore[attr-defined]
-        canvas.line(15 * mm, 13 * mm, 195 * mm, 13 * mm)  # type: ignore[attr-defined]
-        canvas.setFillColor(colors.HexColor("#57606a"))  # type: ignore[attr-defined]
-        canvas.setFont("Helvetica", 8)  # type: ignore[attr-defined]
-        canvas.drawString(15 * mm, 8 * mm, f"T-MINUS - {app_name}")  # type: ignore[attr-defined]
-        canvas.drawRightString(195 * mm, 8 * mm, f"Page {document.page}")  # type: ignore[attr-defined]
+def _canvas_with_footer(text: str) -> type[Any]:
+    """Return a canvas class that writes `Page x of y` once the page count is known."""
 
-    return draw
+    class FooterCanvas(Canvas):  # type: ignore[misc]
+        """Canvas that keeps each page open until the document is saved."""
+
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            """Start without any finished pages."""
+            super().__init__(*args, **kwargs)
+            self._pages: list[dict[str, Any]] = []
+
+        def showPage(self) -> None:  # noqa: N802  (reportlab's name)
+            """Remember the page instead of writing it."""
+            self._pages.append(dict(self.__dict__))
+            self._startPage()
+
+        def save(self) -> None:
+            """Add the footer to every page, then write the file."""
+            for page in self._pages:
+                self.__dict__.update(page)
+                self._draw_footer(len(self._pages))
+                super().showPage()
+            super().save()
+
+        def _draw_footer(self, total: int) -> None:
+            """Draw the report name, shortened to fit, and the page number."""
+            self.setStrokeColor(BORDER)
+            self.line(MARGIN, 14 * mm, A4[0] - MARGIN, 14 * mm)
+            self.setFillColor(HexColor(MUTED))
+            self.setFont("Helvetica", 8)
+            name = text
+            while self.stringWidth(name, "Helvetica", 8) > WIDTH - 80:
+                name = f"{name[:-4]}..." if name.endswith("...") else f"{name[:-3]}..."
+            self.drawString(MARGIN, 9 * mm, name)
+            page = f"Page {self._pageNumber} of {total}"
+            self.drawRightString(A4[0] - MARGIN, 9 * mm, page)
+
+    return FooterCanvas
