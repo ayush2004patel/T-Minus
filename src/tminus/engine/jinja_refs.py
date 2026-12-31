@@ -6,6 +6,7 @@ import ast
 import re
 
 from tminus.engine.frappe_refs import FieldRef, collect_refs
+from tminus.engine.models import printable
 from tminus.engine.names import resolve
 
 # {# comment #} | {{ expression }} | {% statement %}  (the dashes trim whitespace in Jinja)
@@ -81,7 +82,7 @@ def jinja_refs(text: str, doctype: str) -> tuple[list[FieldRef], list[tuple[str,
 
     In a print format `doc` is the document of `doctype` and `frappe` is available.
     """
-    statements, unparsable = _statements(text)
+    statements, unparsable = _statements(printable(text))  # ast.parse rejects surrogates
     tree = ast.parse(_synthetic_source(statements))
     aliases = {"frappe": "frappe"}  # Jinja has `frappe` without importing it
     calls = [(n, resolve(n.func, aliases)) for n in ast.walk(tree) if isinstance(n, ast.Call)]

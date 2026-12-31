@@ -40,11 +40,11 @@ A type missing from `MATCHERS` is silently ignored by the per-file pass, by desi
 
 **One field rule covers many languages.** `doctype_field` and `doctype_name` rules also apply to SQL text, JavaScript, Jinja print formats and hook parameters. The `*_refs.py` modules extract references from each language into `FieldRef`s, and `ref_rules.py` applies the rules to the non-Python ones. Improve detection in the extractor, not in the rule.
 
-**Scan passes.** `engine/runner.py` runs Python files, hooks, JavaScript (tree-sitter), print formats, then packaging. Anything that could not be checked goes into `ScanResult.skipped` and must be reported, never dropped.
+**Scan passes.** `engine/runner.py` runs Python files, hooks, JavaScript (tree-sitter), print formats, then packaging. Anything that could not be checked goes into `ScanResult.skipped` and must be reported, never dropped. A file that should have been checked but could not be is also in `ScanResult.incomplete`, which affects the exit code; known analysis limits are in `skipped` only. Find files with `paths.find_files`, not `rglob`, and check `is_regular_file` before opening them.
 
 **T-14 data checks.** `SiteDatabase` shells out to the `mariadb`/`mysql` client, rejects queries that do not start with `SELECT` (a prefix check, so keep queries fixed and read-only), and passes credentials through a temporary mode-600 file, never as arguments. Tests use the `Database` protocol with a fake. Saved Server/Client Scripts are run back through the T-30 scanners. Custom Field collisions are skipped, with a note, unless `--target-app` is given.
 
-**Stable contracts.** Exit codes: 0 clean, 1 findings at or above `--fail-on`, 2 usage error, 3 could not run. Baseline fingerprints are (rule id, relative file, snippet, detail), so changing a rule's id or a matcher's `detail` text invalidates users' saved baselines.
+**Stable contracts.** Exit codes: 0 clean, 1 findings at or above `--fail-on`, 2 usage error, 3 could not run, incomplete or nothing checked, which wins over 1 (`--fail-on never` only turns 1 into 0). An incomplete scan never writes a baseline. Baseline fingerprints are (rule id, relative file, snippet, detail), so changing a rule's id or a matcher's `detail` text invalidates users' saved baselines.
 
 ## Adding a rule
 

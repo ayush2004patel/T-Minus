@@ -7,14 +7,14 @@ from collections.abc import Iterable
 from tminus.engine.context import FileContext
 from tminus.engine.matchers import MATCHERS
 from tminus.engine.models import Finding, Rule
-from tminus.engine.pyparse import parse
+from tminus.engine.pyparse import parse, source_lines
 from tminus.engine.suppress import ignored_ids
 
 
 def scan_source(source: str, filename: str, rules: Iterable[Rule]) -> list[Finding]:
     """Run all per-file rules over one file's source; raises SyntaxError if unparsable."""
     ctx = FileContext.build(parse(source, filename=filename))  # facts computed once per file
-    lines = source.splitlines()
+    lines = source_lines(source)
     findings: list[Finding] = []
     for rule in rules:
         matcher = MATCHERS.get(rule.match.type)

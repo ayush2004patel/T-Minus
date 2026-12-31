@@ -88,6 +88,7 @@ def summarize(result: ScanResult) -> dict[str, Any]:
         "by_stage": {stage: dict(by_stage[stage]) for stage in STAGE_ORDER if stage in by_stage},
         "by_category": dict(Counter(f.category for f in result.findings)),
         "baselined": result.baselined,
+        "complete": not result.incomplete,
     }
 
 
@@ -113,15 +114,29 @@ def render_text(
             out.extend(_rule_groups(severity, findings, titles, color))
     out.extend(_summary_lines(result))
     out.append("")
+    if result.incomplete:
+        out.append("Incomplete, could not be fully checked:")
+        out.extend(f"  - {line}" for line in result.incomplete)
+        out.append("")
     out.append("Not checked:")
     out.extend(f"  - {line}" for line in _not_checked(result))
-    out.extend(f"  - skipped {line}" for line in result.skipped)
+    out.extend(f"  - skipped {line}" for line in result.limits)
     return "\n".join(out)
 
 
 def _not_checked(result: ScanResult) -> list[str]:
     """Return the honest limitations for the command that produced this report."""
     return DATA_NOT_CHECKED if result.check_kind == "data" else SOURCE_NOT_CHECKED
+
+
+def incomplete_text(result: ScanResult) -> str:
+    """One sentence for an incomplete scan, or an empty string; shared by every report."""
+    if not result.incomplete:
+        return ""
+    return (
+        f"INCOMPLETE: {len(result.incomplete)} item(s) could not be fully checked, "
+        "so problems in them are not reported."
+    )
 
 
 def _paint(text: str, code: str, color: bool) -> str:
@@ -150,6 +165,14 @@ def _labelled_lines(label: str, text: str, indent: str = "") -> list[str]:
 def _overview_lines(result: ScanResult, color: bool) -> list[str]:
     """Plain-language result and next steps before the detailed evidence."""
     counts: Counter[str] = Counter(str(f.severity) for f in result.findings)
+    if not result.findings and result.incomplete:
+        known = "new known" if result.baselined else "known"
+        return [
+            f"RESULT: {_paint('INCOMPLETE SCAN', _COLORS['warning'], color)}",
+            f"No {known} issues in what was checked.",
+            incomplete_text(result),
+            "",
+        ]
     if not result.findings:
         result_line = (
             "RESULT: no new known issues." if result.baselined else "RESULT: no known issues."
@@ -164,6 +187,7 @@ def _overview_lines(result: ScanResult, color: bool) -> list[str]:
     next_steps = [
         result_line,
         f"{len(result.findings)} findings: {_counts_text(counts, SEVERITIES)}",
+        *([incomplete_text(result)] if result.incomplete else []),
         "",
         "Next steps",
     ]
@@ -264,6 +288,19 @@ def render_sarif(result: ScanResult, target: str, rules: Sequence[Rule], root: P
                     }
                 },
                 "originalUriBaseIds": {"SRCROOT": {"uri": _directory_uri(source_root)}},
+                "invocations": [
+                    {
+                        "executionSuccessful": not result.incomplete,
+                        "toolExecutionNotifications": [
+                            {"level": level, "message": {"text": line}}
+                            for level, lines in (
+                                ("error", result.incomplete),
+                                ("note", result.limits),
+                            )
+                            for line in lines
+                        ],
+                    }
+                ],
                 "results": [
                     _sarif_result(finding, rule_map.get(finding.rule_id), source_root)
                     for finding in result.findings
@@ -372,15 +409,27 @@ def render_html(
         findings = [finding for finding in result.findings if finding.severity == severity]
         if findings:
             out.extend(_html_rule_groups(severity, findings, titles))
-    out.append("<footer><h2>Not checked</h2><ul>")
+    out.append("<footer>")
+    if result.incomplete:
+        out.append("<h2>Incomplete: could not be fully checked</h2><ul>")
+        out.extend(f"<li>{escape(note)}</li>" for note in result.incomplete)
+        out.append("</ul>")
+    out.append("<h2>Not checked</h2><ul>")
     out.extend(f"<li>{escape(note)}</li>" for note in _not_checked(result))
-    out.extend(f"<li>{escape('Skipped: ' + note)}</li>" for note in result.skipped)
+    out.extend(f"<li>{escape('Skipped: ' + note)}</li>" for note in result.limits)
     out.append("</ul></footer></main></body></html>")
     return "\n".join(out)
 
 
 def _html_overview(result: ScanResult, counts: Counter[str], overall: str) -> list[str]:
     """Render the HTML report's plain-language result and next steps."""
+    if not result.findings and result.incomplete:
+        return [
+            '<section class="result warning">',
+            '<h2>Result: <span class="status warning">INCOMPLETE SCAN</span></h2>',
+            "<p>No known issues in what was checked.</p>",
+            f"<p>{escape(incomplete_text(result))}</p></section>",
+        ]
     if not result.findings:
         message = "No new known issues." if result.baselined else "No known issues."
         return [f'<section class="result info"><h2>Result: {message}</h2></section>']
@@ -389,6 +438,7 @@ def _html_overview(result: ScanResult, counts: Counter[str], overall: str) -> li
         f'<section class="result {overall}">',
         f'<h2>Result: <span class="status {overall}">{status}</span></h2>',
         f"<p><strong>Findings:</strong> {escape(_counts_text(counts, SEVERITIES))}</p>",
+        *([f"<p>{escape(incomplete_text(result))}</p>"] if result.incomplete else []),
         "<h3>What to do next</h3><ol>",
     ]
     if counts["error"]:

@@ -26,6 +26,16 @@ T-MINUS is a read-only Python package (`src/tminus/`). The core never imports `f
 4. Standard print formats (JSON + Jinja template).
 5. App packaging (`pyproject.toml`, `setup.py`, `requirements.txt`, `package.json`).
 
+A file that cannot be read or fully parsed is added to `ScanResult.incomplete` and the scan goes
+on. Only expected errors are caught (reading, syntax, malformed values, code nested too deeply); an
+unexpected error stops the command with its traceback and exit code 3.
+
+JavaScript that does not parse is parsed again with its Jinja tags blanked out. If that succeeds,
+the tags are listed in `skipped` as a known limit; otherwise the file is incomplete. In
+`--target-app` source only `doctype/<name>/<name>.json` must be a usable DocType; other JSON is
+ignored, or noted if it cannot be read. Characters that XML forbids are escaped before MariaDB
+output is parsed and restored afterwards, so saved scripts are checked unchanged.
+
 Then the baseline is applied, the report is printed or saved, and the exit code is set.
 
 ## Safety
@@ -51,7 +61,9 @@ queries must be reviewed as read-only.
 
 ## Exit codes
 
-0 clean, 1 findings at or above `--fail-on`, 2 usage error, 3 scan could not run.
+The first match applies: 2 usage error; 3 could not run, incomplete, or nothing was checked; 1
+findings at or above `--fail-on`; 0 complete and clean. `--fail-on never` ignores findings only. An
+incomplete scan never writes a baseline.
 
 ## Not built yet
 

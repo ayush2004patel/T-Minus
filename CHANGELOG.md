@@ -7,6 +7,18 @@
 - Add checks for invalid item-tax JSON, records in selected removed/extracted DocTypes, and
   compatibility risks in saved Server and Client Scripts.
 - Add Custom Field collision detection against local, explicitly supplied v16 DocType source.
+- **Changed exit code:** an incomplete scan, or one that checked nothing, now exits 3, even if it has
+  findings and with `--fail-on never`. An unexpected error exits 3 instead of 1.
+- `--write-baseline` refuses an incomplete scan and leaves an existing baseline unchanged.
+- Fix `data --target-app`, which crashed on real Frappe and ERPNext source. Unusable DocType files
+  and folders without DocTypes are reported as incomplete.
+- Check saved scripts that contain control characters, and report files whose names are not UTF-8.
+- Check JavaScript that contains Jinja tags, and list the tags as not checked.
+- One unreadable or malformed file no longer aborts `scan`, and one broken saved script no longer
+  aborts `data`. Every report format lists what could not be checked.
+- Scan `*.bundle.js` files, and packages named `build`, `dist` or `env`. Named pipes and broken links
+  are reported, not opened.
+- Reject target names that are not a rule folder, and targets without rules.
 
 ## 1.0.2 (2026-12-04)
 

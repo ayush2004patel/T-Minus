@@ -7,7 +7,7 @@ from pathlib import Path
 
 from tminus.engine.app_packaging import AppPackaging, Where, read_app
 from tminus.engine.models import Finding, PackageMatch, Rule
-from tminus.engine.paths import UPSTREAM_APPS
+from tminus.engine.paths import UPSTREAM_APPS, is_regular_file
 from tminus.engine.scanners.hooks import find_hooks_files
 from tminus.engine.suppress import ignored_ids
 from tminus.engine.versions import node_allows, spec_allows, specs_conflict
@@ -40,7 +40,7 @@ def package_hits(match: PackageMatch, app: AppPackaging) -> list[tuple[Path, int
     if match.check == "node_engine":
         return _range_hit(app.node_engine, "engines.node", match.versions, node=True)
     if match.check == "frappe_bound_missing":
-        if app.frappe_bound is None:
+        if app.frappe_bound is None and app.anchor not in app.unreadable:
             return [
                 (app.anchor, 1, f"{app.name}: no [tool.bench.frappe-dependencies] frappe bound")
             ]
@@ -59,7 +59,9 @@ def package_hits(match: PackageMatch, app: AppPackaging) -> list[tuple[Path, int
     return hits
 
 
-def scan_packaging(root: Path, rules: Iterable[Rule]) -> tuple[list[Finding], list[str], int]:
+def scan_packaging(
+    root: Path, rules: Iterable[Rule], failures: list[str]
+) -> tuple[list[Finding], list[str], int]:
     """Check the packaging of every app under root; returns findings, notes and an app count."""
     rule_list = [r for r in rules if isinstance(r.match, PackageMatch)]
     findings: list[Finding] = []
@@ -76,7 +78,10 @@ def scan_packaging(root: Path, rules: Iterable[Rule]) -> tuple[list[Finding], li
             continue
         if app.name in UPSTREAM_APPS or app_root.name in UPSTREAM_APPS:
             continue
-        count += 1
+        count += 1 if app.files_read else 0
+        for path, why in app.unreadable.items():
+            if is_regular_file(path, failures):
+                failures.append(f"{path}: packaging not fully checked ({why})")
         for rule in rule_list:
             if not isinstance(rule.match, PackageMatch):
                 continue

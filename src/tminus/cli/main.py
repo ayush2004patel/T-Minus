@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import sys
+import traceback
+from collections.abc import Callable
 from enum import StrEnum
+from functools import wraps
 from pathlib import Path
 
 import typer
@@ -13,7 +16,7 @@ from tminus.engine.baseline import BaselineError, apply_baseline, load_baseline,
 from tminus.engine.data_check import DataCheckError, SiteDatabase, check_site_data
 from tminus.engine.env_check import check_environment, format_rows, run_command
 from tminus.engine.loader import RuleLoadError, UnknownTargetError, load_rules, load_target
-from tminus.engine.models import SEVERITY_ORDER
+from tminus.engine.models import SEVERITY_ORDER, ScanResult, printable
 from tminus.engine.runner import scan_path
 from tminus.report.files import default_report_path, open_report, write_report
 from tminus.report.pdf import render_pdf
@@ -23,7 +26,7 @@ app = typer.Typer(help="Count down to a clean Frappe/ERPNext upgrade.", no_args_
 
 EXIT_FINDINGS = 1  # findings at or above --fail-on
 EXIT_USAGE = 2  # unknown target, missing path
-EXIT_FAILED = 3  # scan could not run
+EXIT_FAILED = 3  # could not run, or not everything could be checked
 
 
 class OutputFormat(StrEnum):
@@ -53,6 +56,53 @@ class ColorMode(StrEnum):
     never = "never"
 
 
+def _crash_exits_3[**P](command: Callable[P, None]) -> Callable[P, None]:
+    """Give an unexpected error its own exit code; Python's default, 1, means "findings"."""
+
+    @wraps(command)
+    def wrapper(*args: P.args, **kwargs: P.kwargs) -> None:
+        """Run the command; the traceback is printed in full, never hidden."""
+        try:
+            command(*args, **kwargs)
+        except (typer.Exit, typer.Abort, BrokenPipeError):  # normal ways to stop
+            raise
+        except Exception as exc:
+            typer.echo(traceback.format_exc(), err=True)
+            raise typer.Exit(EXIT_FAILED) from exc
+
+    return wrapper
+
+
+def _warn_incomplete(result: ScanResult) -> None:
+    """Say on stderr that something was not checked, whatever the report format."""
+    if result.incomplete:
+        count = len(result.incomplete)
+        typer.echo(f"incomplete: {count} item(s) could not be fully checked", err=True)
+        if result.files_scanned == 0:
+            typer.echo(result.incomplete[-1], err=True)
+
+
+def _refuse_incomplete_baseline(result: ScanResult, path: Path) -> None:
+    """Exit 3 without touching the baseline file; no report is printed, so list the causes."""
+    if result.incomplete:
+        typer.echo(f"baseline not written to {path}, the scan is incomplete:", err=True)
+        for line in result.incomplete:
+            typer.echo(f"  - {line}", err=True)
+        raise typer.Exit(EXIT_FAILED)
+
+
+def _exit_for(result: ScanResult, fail_on: FailOn) -> None:
+    """Exit 3 if anything was not checked, else 1 for findings; `never` ignores only findings."""
+    _warn_incomplete(result)
+    if result.incomplete:  # includes a scan that checked nothing
+        raise typer.Exit(EXIT_FAILED)
+    if fail_on is FailOn.never:
+        return
+    threshold = SEVERITY_ORDER[fail_on.value]
+    if any(SEVERITY_ORDER[f.severity] >= threshold for f in result.findings):
+        raise typer.Exit(EXIT_FINDINGS)
+
+
 def _version_callback(value: bool) -> None:
     """Print the version and exit when --version is given."""
     if value:
@@ -70,6 +120,7 @@ def main(
 
 
 @app.command()
+@_crash_exits_3
 def scan(
     path: Path = typer.Argument(..., help="App folder or file to scan."),
     target: str = typer.Option(..., "--target", help="Version to check against, e.g. v16."),
@@ -79,7 +130,10 @@ def scan(
         None, "--baseline", help="Hide findings already in this baseline (or JSON report)."
     ),
     save_baseline: Path | None = typer.Option(
-        None, "--write-baseline", help="Save the current findings as a baseline and exit 0."
+        None,
+        "--write-baseline",
+        help="Save the current findings as a baseline and exit 0. "
+        "An incomplete scan writes nothing and exits 3.",
     ),
     color: ColorMode = typer.Option(
         ColorMode.auto, "--color", help="Color text output: auto, always or never."
@@ -99,7 +153,7 @@ def scan(
         raise typer.Exit(EXIT_USAGE)
     try:
         rules = load_rules(target)
-        result = scan_path(path, rules)
+        result = scan_path(path, rules).printable()
     except UnknownTargetError as exc:
         typer.echo(str(exc), err=True)
         raise typer.Exit(EXIT_USAGE) from exc
@@ -111,6 +165,7 @@ def scan(
         raise typer.Exit(EXIT_FAILED) from exc
 
     if save_baseline is not None:
+        _refuse_incomplete_baseline(result, save_baseline)
         count = write_baseline(result, path, save_baseline, target)
         typer.echo(f"Wrote a baseline of {count} findings to {save_baseline}")
         return
@@ -128,13 +183,13 @@ def scan(
     if fmt == OutputFormat.json:
         report = render_json(result, target)
     elif fmt == OutputFormat.html:
-        report = render_html(result, target, rules, app_name=path.name)
+        report = render_html(result, target, rules, app_name=printable(path.name))
     elif fmt == OutputFormat.pdf:
-        report = render_pdf(result, target, rules, app_name=path.name)
+        report = render_pdf(result, target, rules, app_name=printable(path.name))
     elif fmt == OutputFormat.sarif:
         report = render_sarif(result, target, rules, path)
     else:
-        report = render_text(result, target, rules, app_name=path.name, color=use_color)
+        report = render_text(result, target, rules, app_name=printable(path.name), color=use_color)
     saved_format = fmt in (OutputFormat.html, OutputFormat.pdf, OutputFormat.sarif)
     destination = output or (default_report_path(path, target, fmt.value) if saved_format else None)
     if destination is None:
@@ -154,13 +209,11 @@ def scan(
             except OSError as exc:
                 typer.echo(f"could not open report: {exc}", err=True)
 
-    if fail_on is not FailOn.never:
-        threshold = SEVERITY_ORDER[fail_on.value]
-        if any(SEVERITY_ORDER[f.severity] >= threshold for f in result.findings):
-            raise typer.Exit(EXIT_FINDINGS)
+    _exit_for(result, fail_on)
 
 
 @app.command()
+@_crash_exits_3
 def env(
     path: Path = typer.Argument(Path("."), help="Bench folder (used to read its Python version)."),
     target: str = typer.Option(..., "--target", help="Version to check against, e.g. v16."),
@@ -179,6 +232,7 @@ def env(
 
 
 @app.command()
+@_crash_exits_3
 def data(
     site: Path = typer.Argument(..., help="Restored v15 site folder containing site_config.json."),
     target: str = typer.Option(..., "--target", help="Version to check against, e.g. v16."),
@@ -210,6 +264,7 @@ def data(
     try:
         rules = load_rules(target)
         result = check_site_data(SiteDatabase.from_site(site), rules, target_app or ())
+        result = result.printable()
     except UnknownTargetError as exc:
         typer.echo(str(exc), err=True)
         raise typer.Exit(EXIT_USAGE) from exc
@@ -224,13 +279,13 @@ def data(
     if fmt == OutputFormat.json:
         report = render_json(result, target)
     elif fmt == OutputFormat.html:
-        report = render_html(result, target, rules, app_name=site.name)
+        report = render_html(result, target, rules, app_name=printable(site.name))
     elif fmt == OutputFormat.pdf:
-        report = render_pdf(result, target, rules, app_name=site.name)
+        report = render_pdf(result, target, rules, app_name=printable(site.name))
     elif fmt == OutputFormat.sarif:
         report = render_sarif(result, target, rules, site)
     else:
-        report = render_text(result, target, rules, app_name=site.name)
+        report = render_text(result, target, rules, app_name=printable(site.name))
     saved_format = fmt in (OutputFormat.html, OutputFormat.pdf, OutputFormat.sarif)
     destination = output or (default_report_path(site, target, fmt.value) if saved_format else None)
     if destination is None:
@@ -250,7 +305,4 @@ def data(
             except OSError as exc:
                 typer.echo(f"could not open report: {exc}", err=True)
 
-    if fail_on is not FailOn.never:
-        threshold = SEVERITY_ORDER[fail_on.value]
-        if any(SEVERITY_ORDER[finding.severity] >= threshold for finding in result.findings):
-            raise typer.Exit(EXIT_FINDINGS)
+    _exit_for(result, fail_on)

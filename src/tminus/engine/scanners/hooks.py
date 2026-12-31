@@ -20,7 +20,8 @@ from tminus.engine.models import (
     Rule,
 )
 from tminus.engine.names import build_alias_table, resolve
-from tminus.engine.paths import UPSTREAM_APPS, is_skipped
+from tminus.engine.paths import UPSTREAM_APPS, find_files, is_regular_file
+from tminus.engine.pyparse import TOO_DEEP
 from tminus.engine.suppress import ignored_ids
 
 ParseCache = dict[Path, tuple[list[str], ast.Module] | None]
@@ -68,8 +69,8 @@ def find_hooks_files(root: Path) -> Iterator[Path]:
         if root.name == "hooks.py":
             yield root
         return
-    for path in sorted(root.rglob("hooks.py")):
-        if not is_skipped(root, path):
+    for path in find_files(root, "hooks.py"):
+        if is_regular_file(path):
             yield path
 
 
@@ -160,7 +161,7 @@ def _parse(path: Path, cache: ParseCache) -> tuple[list[str], ast.Module] | None
         try:
             text = path.read_text(encoding="utf-8")
             cache[path] = (text.splitlines(), ast.parse(text, filename=str(path)))
-        except (OSError, UnicodeDecodeError, SyntaxError):
+        except (OSError, UnicodeDecodeError, SyntaxError, *TOO_DEEP):
             cache[path] = None
     return cache[path]
 
@@ -299,12 +300,18 @@ def _target_refs(
     return []
 
 
+def _too_deep(hooks_path: Path, hook: str, entry: HookEntry) -> str:
+    """Note for a hook target whose code is nested too deeply to analyse."""
+    return f'{hooks_path}: {hook}["{entry.key}"] not checked, {entry.dotted} is too deeply nested'
+
+
 def _typed_hook_findings(
     hooks_path: Path,
     tree: ast.Module,
     rules: list[Rule],
     cache: ParseCache,
     notes: list[str],
+    failures: list[str],
 ) -> list[Finding]:
     """Check field use inside functions/classes that hooks.py ties to one DocType."""
     targets: list[tuple[str, str, HookEntry]] = []  # (label, kind, entry)
@@ -329,7 +336,11 @@ def _typed_hook_findings(
         if located is None:
             continue
         aliases = alias_cache.setdefault(located.file, build_alias_table(located.tree))
-        refs = _target_refs(located, entry.key, kind, aliases)
+        try:
+            refs = _target_refs(located, entry.key, kind, aliases)
+        except TOO_DEEP:
+            failures.append(_too_deep(hooks_path, label.split("[")[0], entry))
+            continue
         for rule in rules:
             if not isinstance(rule.match, DoctypeFieldMatch):
                 continue
@@ -367,8 +378,10 @@ def _defined_hook_findings(
     return found
 
 
-def scan_hooks(root: Path, rules: Iterable[Rule]) -> tuple[list[Finding], list[str]]:
-    """Apply hook rules; returns findings plus notes about what was not checked."""
+def scan_hooks(
+    root: Path, rules: Iterable[Rule], failures: list[str]
+) -> tuple[list[Finding], list[str]]:
+    """Apply hook rules; returns findings plus notes, and adds unanalysable code to `failures`."""
     rules = list(rules)
     hook_rules = [r for r in rules if isinstance(r.match, HookFunctionMatch | HookClassMatch)]
     field_rules = [r for r in rules if isinstance(r.match, DoctypeFieldMatch)]
@@ -391,7 +404,7 @@ def scan_hooks(root: Path, rules: Iterable[Rule]) -> tuple[list[Finding], list[s
             continue
         hooks_lines, tree = parsed
         if field_rules:
-            findings += _typed_hook_findings(hooks_path, tree, field_rules, cache, notes)
+            findings += _typed_hook_findings(hooks_path, tree, field_rules, cache, notes, failures)
         if defined_rules and hooks_path.parent.name not in UPSTREAM_APPS:
             findings += _defined_hook_findings(hooks_path, hooks_lines, tree, defined_rules)
         for hook in hook_names:
@@ -408,6 +421,9 @@ def scan_hooks(root: Path, rules: Iterable[Rule]) -> tuple[list[Finding], list[s
             for entry in entries:
                 located = _locate(hooks_path.parent, entry.dotted, cache)
                 ctx = HookContext(hooks_path, hooks_lines, hook, entry, located)
-                for rule in hook_rules:
-                    findings.extend(_apply_rule(rule, ctx))
+                try:
+                    for rule in hook_rules:
+                        findings.extend(_apply_rule(rule, ctx))
+                except TOO_DEEP:
+                    failures.append(_too_deep(hooks_path, hook, entry))
     return sorted(findings, key=lambda f: (f.file, f.line, f.rule_id)), notes
