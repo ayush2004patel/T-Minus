@@ -143,11 +143,31 @@ Scans one app folder or source file. `--target v16` is required.
 | `--open / --no-open` | Open saved HTML and PDF reports or leave them closed. Default: `--open`. |
 | `--color auto\|always\|never` | Control terminal colors for text reports. Default: `auto`. |
 | `--fail-on error\|warning\|info\|never` | Lowest severity that exits with code 1. Default: `error`. |
-| `--write-baseline FILE` | Save the current findings as a baseline and exit successfully. |
+| `--write-baseline FILE` | Save the current findings as a baseline. Refused if the scan is incomplete. |
 | `--baseline FILE` | Hide findings already present in a baseline or JSON report. |
 
-Exit codes: `0` for no findings at the chosen threshold, `1` for findings at or above the
-threshold, `2` for invalid usage, and `3` when the scan cannot run.
+Exit codes, for `scan` and `data` (the first matching row applies):
+
+| Situation | Exit code | With `--fail-on never` |
+|---|---|---|
+| Invalid usage, such as an unknown target or missing path | `2` | `2` |
+| The scan could not run, nothing was checked, or something could not be read or fully parsed | `3` | `3` |
+| Complete scan, findings at or above the threshold | `1` | `0` |
+| Complete scan, no findings at the threshold | `0` | `0` |
+
+`--fail-on never` ignores findings only, so an incomplete scan still exits `3`. The report is
+produced either way, and every format lists what could not be checked. Known limits of static
+analysis, such as a hook table computed at run time, are listed under "Not checked" and do not make
+a scan incomplete. `--write-baseline` never creates or changes a file when the scan is incomplete.
+
+JavaScript that is only valid after Frappe has rendered its Jinja tags is checked with the tags
+blanked out, and the report says how many tags were not checked. If it still does not parse, for
+example because `{% if %}` and `{% else %}` hold alternative halves of one statement, the scan is
+incomplete. Jinja in a saved Client Script is a syntax error, because Frappe does not render those.
+
+Dependencies, caches and virtualenvs are not scanned, nor are minified files. Folders named
+`build`, `dist` or `env` are scanned only if they hold an `__init__.py` or are inside a Python
+package; build output at the repository root or under `public` is not. `*.bundle.js` source files are scanned.
 
 ### `tminus env [PATH] --target v16`
 
@@ -166,7 +186,8 @@ production credentials or a production database. It supports `--format`, `--outp
 
 Pass `--target-app` once for each checked-out **v16** framework app (for example Frappe,
 ERPNext, and HRMS) to check Custom Fields against the target's real standard DocType fields.
-Without those folders, T-MINUS skips that check rather than guessing the target schema.
+Without those folders, T-MINUS skips that check rather than guessing the target schema. A folder
+without DocTypes, or a DocType file in it that cannot be used, makes the result incomplete.
 
 ### Global options
 
@@ -204,6 +225,9 @@ other CI tools. T-MINUS generates the file; your CI workflow is responsible for 
 tminus scan /path/to/your_app --target v16 --format sarif \
   --output tminus-v16.sarif --fail-on never
 ```
+
+An incomplete scan still writes the file but exits `3`, so let the upload step run after a failure
+(for example `if: always()` in GitHub Actions).
 
 The SARIF file retains the T-MINUS rule ID, severity, file and line location, suggested action,
 technical context, and available rule references.

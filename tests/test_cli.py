@@ -203,9 +203,9 @@ def test_color_always_adds_ansi_codes(tmp_path: Path) -> None:
 
 
 def test_syntax_error_file_is_listed_not_crashing(tmp_path: Path) -> None:
-    """An unparsable file is reported under 'Not checked'."""
+    """An unparsable file is reported, and nothing having been checked is a failure."""
     result = runner.invoke(app, ["scan", str(_project(tmp_path, "def (:\n")), "--target", "v16"])
-    assert result.exit_code == 0
+    assert result.exit_code == 3
     assert "syntax error" in result.output
 
 

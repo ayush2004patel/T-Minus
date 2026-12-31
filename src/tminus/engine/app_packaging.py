@@ -4,12 +4,21 @@ from __future__ import annotations
 
 import ast
 import json
+import os
 import re
 import tomllib
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 from packaging.requirements import InvalidRequirement, Requirement
+
+from tminus.engine.pyparse import TOO_DEEP
+
+
+class PackagingFormatError(ValueError):
+    """A packaging file parses, but a value in it has the wrong type."""
 
 
 @dataclass(frozen=True)
@@ -43,11 +52,21 @@ class AppPackaging:
     frappe_bound: Where | None = None
     node_engine: Where | None = None
     dependencies: list[Dependency] = field(default_factory=list)
+    unreadable: dict[Path, str] = field(default_factory=dict)  # packaging file -> why
+    files_read: int = 0
 
 
 def normalize(name: str) -> str:
     """PEP 503 name normalization: lower case, runs of `-_.` become `-`."""
     return re.sub(r"[-_.]+", "-", name).lower()
+
+
+def _table(data: Any, *keys: str) -> dict[str, Any]:
+    """The nested table at these keys, or an empty one if a key is missing."""
+    if not isinstance(data, dict):
+        raise PackagingFormatError("expected a table")
+    table: dict[str, Any] = data
+    return _table(table.get(keys[0], {}), *keys[1:]) if keys else table
 
 
 def _line_of(text: str, pattern: str) -> int:
@@ -70,19 +89,20 @@ def _dependency(requirement: str, file: Path, line: int) -> Dependency | None:
 def _from_pyproject(path: Path, app: AppPackaging) -> None:
     """Fill the app facts from pyproject.toml."""
     text = path.read_text(encoding="utf-8")
-    try:
-        data = tomllib.loads(text)
-    except tomllib.TOMLDecodeError:
-        return
-    project = data.get("project", {})
-    app.name = project.get("name", app.name)
+    data = tomllib.loads(text)
+    project = _table(data, "project")
+    if isinstance(project.get("name"), str):
+        app.name = project["name"]
     if isinstance(project.get("requires-python"), str):
         line = _line_of(text, r"^requires-python\s*=")
         app.requires_python = Where(project["requires-python"], path, line)
-    bound = data.get("tool", {}).get("bench", {}).get("frappe-dependencies", {}).get("frappe")
+    bound = _table(data, "tool", "bench", "frappe-dependencies").get("frappe")
     if isinstance(bound, str):
         app.frappe_bound = Where(bound, path, _line_of(text, r"^frappe\s*="))
-    for requirement in project.get("dependencies", []):
+    requirements = project.get("dependencies", [])
+    if not isinstance(requirements, list):
+        raise PackagingFormatError("project.dependencies is not a list")
+    for requirement in requirements:
         if isinstance(requirement, str):
             line = _line_of(text, re.escape(f'"{requirement}"'))
             if dep := _dependency(requirement, path, line):
@@ -105,10 +125,7 @@ def _setup_keyword(tree: ast.Module, keyword: str) -> ast.expr | None:
 
 def _from_setup_py(path: Path, app: AppPackaging) -> None:
     """Fill the app facts from a legacy setup.py (literal values only)."""
-    try:
-        tree = ast.parse(path.read_text(encoding="utf-8"))
-    except (SyntaxError, UnicodeDecodeError):
-        return
+    tree = ast.parse(path.read_text(encoding="utf-8"))
     required = _setup_keyword(tree, "python_requires")
     if isinstance(required, ast.Constant) and isinstance(required.value, str):
         app.requires_python = Where(required.value, path, required.lineno)
@@ -132,29 +149,37 @@ def _from_requirements(path: Path, app: AppPackaging) -> None:
 def _from_package_json(path: Path, app: AppPackaging) -> None:
     """Fill the Node engine range from package.json."""
     text = path.read_text(encoding="utf-8")
-    try:
-        engines = json.loads(text).get("engines", {})
-    except ValueError:
-        return
+    engines = _table(json.loads(text)).get("engines")
     node = engines.get("node") if isinstance(engines, dict) else None
     if isinstance(node, str):
         app.node_engine = Where(node, path, _line_of(text, r'"node"\s*:'))
+
+
+def _read(reader: Callable[[Path, AppPackaging], None], path: Path, app: AppPackaging) -> None:
+    """Run one reader; a file it cannot use is recorded and the others are still read."""
+    try:
+        if not path.is_file():  # a named pipe would block, a broken link has no content
+            raise PackagingFormatError
+        reader(path, app)
+        app.files_read += 1
+    except (OSError, ValueError, SyntaxError, *TOO_DEEP) as exc:  # ValueError: UTF-8, TOML, JSON
+        app.unreadable[path] = exc.__class__.__name__
 
 
 def read_app(root: Path) -> AppPackaging | None:
     """Read the packaging files in an app's repository root; None if there are none."""
     pyproject, setup_py = root / "pyproject.toml", root / "setup.py"
     requirements, package_json = root / "requirements.txt", root / "package.json"
-    if not any(p.is_file() for p in (pyproject, setup_py, requirements)):
+    if not any(map(os.path.lexists, (pyproject, setup_py, requirements))):
         return None
-    anchor = pyproject if pyproject.is_file() else setup_py if setup_py.is_file() else root
+    anchor = next((p for p in (pyproject, setup_py) if os.path.lexists(p)), root)
     app = AppPackaging(name=root.name, root=root, anchor=anchor)
-    if pyproject.is_file():
-        _from_pyproject(pyproject, app)
-    if setup_py.is_file():
-        _from_setup_py(setup_py, app)
-    if requirements.is_file() and not app.dependencies:  # setup.py usually reads this file
-        _from_requirements(requirements, app)
-    if package_json.is_file():
-        _from_package_json(package_json, app)
+    if os.path.lexists(pyproject):
+        _read(_from_pyproject, pyproject, app)
+    if os.path.lexists(setup_py):
+        _read(_from_setup_py, setup_py, app)
+    if os.path.lexists(requirements) and not app.dependencies:  # setup.py usually reads this file
+        _read(_from_requirements, requirements, app)
+    if os.path.lexists(package_json):
+        _read(_from_package_json, package_json, app)
     return app

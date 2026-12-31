@@ -224,11 +224,33 @@ class Finding(StrictModel):
         )
 
 
+def printable(text: str) -> str:
+    """Escape lone surrogates (undecodable file names, half an emoji), which no report can hold."""
+    return text.encode("utf-8", "backslashreplace").decode("utf-8")
+
+
 class ScanResult(StrictModel):
     """Everything a scan produced, including what it could not check."""
 
     findings: list[Finding] = Field(default_factory=list)
-    skipped: list[str] = Field(default_factory=list)  # "file: reason" lines
+    skipped: list[str] = Field(default_factory=list)  # every "file: reason" not checked
+    incomplete: list[str] = Field(default_factory=list)  # those of `skipped` that are failures
     files_scanned: int = 0
     baselined: int = 0  # findings hidden because they are in the baseline
     check_kind: Literal["source", "data"] = "source"
+
+    @property
+    def limits(self) -> list[str]:
+        """Skipped lines that are known limits of the analysis rather than failures."""
+        return [line for line in self.skipped if line not in self.incomplete]
+
+    def printable(self) -> ScanResult:
+        """A copy in which all text taken from the scanned code can be written to any report."""
+        findings = [
+            f.model_copy(
+                update={k: printable(getattr(f, k)) for k in ("file", "snippet", "detail")}
+            )
+            for f in self.findings
+        ]
+        lines = {k: [printable(n) for n in getattr(self, k)] for k in ("skipped", "incomplete")}
+        return self.model_copy(update={"findings": findings, **lines})

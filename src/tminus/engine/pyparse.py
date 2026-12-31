@@ -3,7 +3,16 @@
 from __future__ import annotations
 
 import ast
+import re
 import warnings
+
+# Raised for code nested too deeply: MemoryError is how CPython reports a parser stack overflow.
+TOO_DEEP = (RecursionError, MemoryError)
+
+
+def source_lines(source: str) -> list[str]:
+    """Lines as the parsers count them; str.splitlines also splits at form feeds and others."""
+    return re.split(r"\r\n|\r|\n", source)
 
 
 def parse(source: str, filename: str = "<unknown>") -> ast.Module:

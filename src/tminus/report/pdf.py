@@ -8,6 +8,7 @@ from html import escape
 from io import BytesIO
 
 from tminus.engine.models import Finding, Rule, ScanResult
+from tminus.report.render import incomplete_text
 
 SEVERITIES = ("error", "warning", "info")
 HEADINGS = {
@@ -150,6 +151,7 @@ def render_pdf(
                 _limitations(result.check_kind),
                 body,
             ),
+            *_not_checked(result, body),
         ]
     )
     document.build(story, onFirstPage=_footer(name), onLaterPages=_footer(name))
@@ -215,6 +217,15 @@ def _limitations(check_kind: str) -> str:
     )
 
 
+def _not_checked(result: ScanResult, body: object) -> list[object]:
+    """List what this scan could not check, failures first."""
+    from reportlab.platypus import Paragraph
+
+    lines = [("Incomplete", line) for line in result.incomplete]
+    lines += [("Not checked", line) for line in result.limits]
+    return [Paragraph(f"<b>{label}:</b> {escape(line)}", body) for label, line in lines]
+
+
 def _executive_summary(
     result: ScanResult,
     counts: Counter[str],
@@ -241,6 +252,9 @@ def _executive_summary(
         else "Resolve all errors, then perform a migration rehearsal in a restored test "
         "environment before proceeding with a production upgrade."
     )
+    if result.incomplete and not result.findings:
+        status, color = "INCOMPLETE SCAN", HEADINGS["warning"][2]
+        action_text = "Resolve the items listed under Scan Limitations, then scan again."
     cards = [
         [
             Paragraph("ERRORS", centered),
@@ -276,6 +290,7 @@ def _executive_summary(
         table,
         Spacer(1, 9),
         Paragraph(result_text, body),
+        *([Paragraph(incomplete_text(result), body)] if result.incomplete else []),
         Paragraph(f"<b>Recommended action:</b> {action_text}", body),
     ]
 

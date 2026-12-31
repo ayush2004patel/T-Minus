@@ -2,6 +2,33 @@
 
 Newest first. One entry per working session or logical change. Records what changed in each session.
 
+## 2026-12-31 — Batch 1 accepted, final cleanup (NB-1 to NB-5)
+- Commit: this commit (fix: improve scanner reliability and incomplete scan handling)
+- Changed: cli/main.py (`--write-baseline` help), tests/test_scan_reliability.py (timeout for the named-pipe test), docs/DEVLOG.md.
+- Why: the acceptance review found no blocking defects; NB-4 and NB-5 are fixed here, the rest is deferred.
+- Tests: 466 passed; ruff check, ruff format --check and mypy clean.
+- Deferred to Batch 2, with the baseline improvements:
+  - NB-1: paths that are not UTF-8 are escaped before they are made relative to the scanned folder. If the folder itself has such a name, SARIF paths are wrong and baseline entries include the folder name. Baselines saved by earlier versions do not match findings under such names, which are then reported as new.
+  - NB-3: `caf\xe9.py` (raw byte) and a file literally named `caf\udce9.py` get the same baseline fingerprint.
+- Deferred, not scheduled:
+  - NB-2: malformed JavaScript counts as complete if the error lies between a literal `{{` and `}}` that are taken for a Jinja tag, for example `x.replace("{{", a); function ( { y.replace("}}", b);`. The report still lists the tag as not checked.
+
+## 2026-12-31 — Batch 1 review fixes (B-1, N-1 to N-7, O-1 to O-3)
+- Commit: uncommitted (branch fix/scan-reliability)
+- Changed: engine/{app_packaging,data_check,jinja_refs,models,paths,pyparse,runner}.py, engine/scanners/{js_ast,packaging,print_format,python_ast}.py, cli/main.py, tests/{test_scan_reliability,test_scan_reliability_review}.py, README.md, CLAUDE.md, CHANGELOG.md, docs/{architecture,DECISIONS,DEVLOG}.md.
+- Why: `--target-app` crashed on real v16 source, incomplete scans could still exit 0 or replace a baseline, one odd character could lose every result, and Jinja in JavaScript always made a scan incomplete.
+- Replaces the exit codes of the entry below: incomplete now wins over findings (DECISIONS 9).
+- Tests: 466 passed on Python 3.12, 3.13 and 3.14. Checked with Frappe 2ac00f5 and ERPNext 0ff50b0 (version-16) and a temporary MariaDB 10.6; findings on both apps are the same as on main.
+- Open: valid Python with a BOM or a non-UTF-8 coding cookie is reported as incomplete; code using Python 3.14 syntax needs T-MINUS to run on 3.14.
+
+## 2026-12-31 — Trustworthy scan results (audit batch 1: F-01 to F-05)
+- Commit: uncommitted (branch fix/scan-reliability)
+- Changed: engine/{paths,pyparse,models,runner,loader,app_packaging,data_check}.py, engine/scanners/{hooks,packaging,print_format}.py, cli/main.py, report/{render,pdf}.py, tests/{test_scan_reliability,test_cli}.py, README.md, CLAUDE.md, CHANGELOG.md, docs/{architecture,DECISIONS,DEVLOG}.md.
+- Why: one bad file or saved script aborted everything, incomplete scans looked clean, `.bundle.js` and nested packages were skipped silently, and an empty target passed with no rules.
+- Shared with later findings: only the reporting part of F-09, F-10 and F-13 (corrupt print format, malformed packaging file, unreadable folder), because those files would otherwise still pass a gate.
+- Tests: 393 passed; ruff check, ruff format --check and mypy clean. Findings on the fixtures and four standard-library packages are unchanged.
+- Open: F-06 to F-08, F-11, F-12, F-14 to F-18 and the rest of F-09, F-10 and F-13.
+
 ## 2026-12-31 — Project setup and documentation corrections
 - Commit: this commit (docs: add Claude Code guidance and correct project documentation)
 - Changed: CLAUDE.md (new), AGENTS.md, README.md, docs/{architecture,DEVLOG}.md.
