@@ -2,8 +2,6 @@
 
 > Count down to a clean Frappe/ERPNext upgrade.
 
-**Latest release: v1.0.2**
-
 [![PyPI version](https://img.shields.io/pypi/v/tminus.svg)](https://pypi.org/project/tminus/)
 [![Python](https://img.shields.io/pypi/pyversions/tminus.svg)](https://pypi.org/project/tminus/)
 [![License](https://img.shields.io/github/license/ayush2004patel/T-Minus.svg)](LICENSE)
@@ -15,7 +13,7 @@ and app packaging without connecting to a site. `tminus data` runs `SELECT`-only
 database, and only after you confirm it is a restored copy; never point it at production. T-MINUS
 never changes or migrates a site.
 
-**Current release:** [PyPI](https://pypi.org/project/tminus/) ·
+[PyPI](https://pypi.org/project/tminus/) ·
 [GitHub repository](https://github.com/ayush2004patel/T-Minus) ·
 [Issues](https://github.com/ayush2004patel/T-Minus/issues) ·
 [Releases](https://github.com/ayush2004patel/T-Minus/releases) ·
@@ -39,9 +37,10 @@ guarantee that an upgrade is safe; a restored-site rehearsal is still required.
   rule.
 - Environment comparison for Python, Node, MariaDB, and Redis.
 - Read-only T-14 site-data checks on an explicitly restored v15 database.
-- Clear terminal output plus JSON, self-contained HTML, PDF, and SARIF reports.
-- Baselines to focus on newly introduced findings.
-- Finding suppressions for reviewed exceptions.
+- Professional PDF and searchable, offline HTML reports, plus terminal text, JSON, and SARIF.
+- Incomplete scans are never reported as clean: unreadable or malformed files do not stop the scan,
+  are listed in every report, and make the command exit `3`.
+- Baselines to focus on newly introduced findings, and suppressions for reviewed exceptions.
 - CI-friendly exit codes and SARIF output for code-scanning tools.
 
 ## Installation
@@ -52,10 +51,18 @@ T-MINUS requires Python 3.12 or newer.
 python3 -m pip install tminus
 ```
 
-## Installation verification
+The latest release on PyPI is **v1.0.2**. `tminus data`, the redesigned HTML and PDF reports, and
+the incomplete-scan handling described here are newer than that release. To use them now, install
+from GitHub:
 
 ```bash
-tminus --version
+python3 -m pip install --force-reinstall "git+https://github.com/ayush2004patel/T-Minus.git"
+```
+
+`--force-reinstall` is needed because both versions are currently numbered 1.0.2. Check the
+installation; `data` is listed only in the newer version:
+
+```bash
 tminus --help
 ```
 
@@ -103,30 +110,50 @@ HTML, PDF, and SARIF reports are saved by default in Downloads as
    ```
 
 5. Review every finding, then fix only the custom app. Keep behavior unchanged where possible.
-6. If a data fix is needed, apply and test it on a separate restored v15 test site. Take a fresh backup of that test site and use it for the next upgrade rehearsal.
-**Never experiment on production data.**
+6. If a data fix is needed, apply and test it on a separate restored v15 test site. Take a fresh
+   backup of that test site and use it for the next upgrade rehearsal. **Never experiment on
+   production data.**
 7. Run a real migration rehearsal on the restored copy and read the complete migration log.
 
 T-MINUS helps with steps 2–4. It does not replace the remaining steps.
 
-## Example Reports
+## Reports
 
-The default text report starts with the upgrade target, scanned application, result, and next
-steps. It then groups every finding by the v16 change that caused it, preserving the rule ID,
-file/line location, source snippet, technical context, and suggested action.
+HTML and PDF reports share one structure: executive summary, prioritized overview, detailed
+findings, readiness checklist, and scan coverage. Each upgrade problem is explained once, with its
+recommended fix, references, and every affected file, line, and code snippet. If something could not
+be checked, a warning appears in the summary.
+
+The screenshots show a scan of `acme_retail`, a made-up sample app.
+
+**HTML**: one self-contained file that works offline, with search, severity filters, expandable
+findings, and a navigation sidebar.
+
+![HTML report executive summary for the acme_retail sample app](docs/images/html-report.png)
+
+![HTML report findings filtered by a file name](docs/images/html-findings.png)
+
+**PDF**: a paginated A4 document for sharing, with links from the overview to each finding.
+
+![First two pages of the PDF report for the acme_retail sample app](docs/images/pdf-report.png)
+
+**Text** (the default) prints the same findings in the terminal:
 
 ```text
-Result: ACTION REQUIRED
-Findings: 2 error, 1 warning
-
-Errors (2)
-  1. Removed Python standard library modules (1 location)
-     Rule: v16-removed-python-stdlib
-     Affected location: custom_app/api.py:14
+ERRORS  1
+These findings are likely to break on v16. Status: ACTION REQUIRED.
+[1] Removed Python standard library modules — 1 location
+    Rule: v16-removed-python-stdlib  |  Classification: loud  |  Stage: T-30
+    Risk: Python removed this standard library module (frappe v16 requires Python 3.14). The
+          import fails at import time, before Frappe even loads.
+    Review: Replace it with a maintained alternative, or declare a third-party backport.
+    Locations:
+      custom_app/api.py:14
+        code: import imp
 ```
 
-Use PDF for a shareable developer report, HTML for a browser report, JSON for custom automation,
-and SARIF for code-scanning integrations.
+Use JSON for custom automation and SARIF for code-scanning integrations. Reports contain source
+code, file paths, and, for `tminus data`, record names, so review them before sharing.
 
 ## Commands and Options
 
@@ -139,18 +166,18 @@ Scans one app folder or source file. `--target v16` is required.
 | `PATH` | App folder or file to scan. |
 | `--target v16` | Required target framework version. |
 | `--format text\|json\|html\|pdf\|sarif` | Report format. Default: `text`. |
-| `--output FILE` | Save a report to a specific file instead of the default Downloads location. |
+| `--output FILE` | Save the report, in any format, to this file. An existing file is overwritten. |
 | `--open / --no-open` | Open saved HTML and PDF reports or leave them closed. Default: `--open`. |
 | `--color auto\|always\|never` | Control terminal colors for text reports. Default: `auto`. |
 | `--fail-on error\|warning\|info\|never` | Lowest severity that exits with code 1. Default: `error`. |
-| `--write-baseline FILE` | Save the current findings as a baseline. Refused if the scan is incomplete. |
+| `--write-baseline FILE` | Save the current findings as a baseline and exit 0. Refused if the scan is incomplete. |
 | `--baseline FILE` | Hide findings already present in a baseline or JSON report. |
 
 Exit codes, for `scan` and `data` (the first matching row applies):
 
 | Situation | Exit code | With `--fail-on never` |
 |---|---|---|
-| Invalid usage, such as an unknown target or missing path | `2` | `2` |
+| Invalid usage, such as an unknown target, a missing scan path, or no `--restored-copy` | `2` | `2` |
 | The scan could not run, nothing was checked, or something could not be read or fully parsed | `3` | `3` |
 | Complete scan, findings at or above the threshold | `1` | `0` |
 | Complete scan, no findings at the threshold | `0` | `0` |
@@ -172,17 +199,27 @@ package; build output at the repository root or under `public` is not. `*.bundle
 ### `tminus env [PATH] --target v16`
 
 Checks the Python, Node, MariaDB, and Redis requirements for a bench. `PATH` defaults to the
-current directory and `--target v16` is required.
+current directory and `--target v16` is required. This command is informational: it exits `0` even
+when a version needs an upgrade.
 
 ### `tminus data SITE --target v16 --restored-copy`
 
 Runs T-14 read-only data checks using the database connection in `SITE/site_config.json`. It
-requires the `mariadb` or `mysql` client on the machine. The command runs only fixed `SELECT`
-queries and never imports Frappe or changes the site.
+requires the `mariadb` or `mysql` client on the machine.
 
 `--restored-copy` is mandatory: use this command only with a restored v15 test site, never with
 production credentials or a production database. It supports `--format`, `--output`,
 `--open/--no-open`, and `--fail-on` in the same way as `scan`.
+
+Safety limits to know before running it:
+
+- T-MINUS cannot verify that the site really is a restored copy. `--restored-copy` is your
+  confirmation, so check the database host and name in `site_config.json` first.
+- It runs only fixed `SELECT` queries and never imports Frappe. It logs in with the site's own
+  database user, which can usually write, so the read-only behavior comes from T-MINUS, not from
+  database permissions.
+- The login is passed through a temporary file that only your user can read, and is deleted after
+  each query. A killed process can leave that file in the system temp folder.
 
 Pass `--target-app` once for each checked-out **v16** framework app (for example Frappe,
 ERPNext, and HRMS) to check Custom Fields against the target's real standard DocType fields.
@@ -245,8 +282,8 @@ print-format templates. Keep suppressions specific and review them during the up
 
 ## What T-MINUS Checks
 
-T-MINUS has T-30 source checks and a first set of **T-14 read-only data checks**. Both run before
-a site migration begins.
+T-MINUS has T-30 source checks and a first set of T-14 read-only data checks. Both run before a site
+migration begins.
 
 | Area | Examples |
 |---|---|
@@ -312,11 +349,11 @@ For the release process, see [releasing](docs/releasing.md).
 
 ## Roadmap
 
-The next planned stages extend T-MINUS beyond source scanning:
+v1.1 is implemented on `main` but not released yet; the later stages are planned.
 
 | Release | Focus |
 |---|---|
-| v1.1 | Read-only T-14 data checks: invalid JSON, removed-DocType row counts, saved-script coverage, and Custom Field collisions against supplied v16 source. |
+| v1.1 | Read-only T-14 data checks: invalid JSON, removed-DocType row counts, saved-script coverage, and Custom Field collisions against supplied v16 source. Also the redesigned reports and incomplete-scan handling. |
 | v1.2 | T-7 migration runner and log analysis. |
 | v1.3 | T-1 rehearsal timing and T-0 cutover checklist. |
 | v2.0 | Frappe app integration, T-3 differential tests, safe codemods, and rule generation. |
