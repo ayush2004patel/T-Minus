@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.0 (2026-12-31)
 
 - Add `tminus data`: a T-14 command that requires an explicit restored-copy confirmation and
   uses only read-only database queries.

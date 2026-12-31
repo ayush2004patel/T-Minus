@@ -2,6 +2,13 @@
 
 Newest first. One entry per working session or logical change. Records what changed in each session.
 
+## 2026-12-31 — Prepare v1.1.0 release
+- Commit: this commit (chore: prepare v1.1.0 release)
+- Changed: pyproject.toml, src/tminus/__init__.py, README.md, CHANGELOG.md, docs/{gap-analysis,releasing,roadmap,DEVLOG}.md.
+- Why: release the T-14 data checks, scan reliability work and report redesign. README screenshots use absolute URLs so they also show on PyPI.
+- Tests: 471 passed; ruff check, ruff format --check and mypy clean. Built the wheel and source archive, `twine check --strict` passed, and the wheel was tested in a fresh environment.
+- Open: push the `v1.1.0` tag to publish. `tminus data` has not been recorded as run against an identified restored v15 site.
+
 ## 2026-12-31 — HTML and PDF report redesign
 - Commit: this commit (feat: redesign PDF and HTML compatibility reports)
 - Changed: report/{render,pdf,html_assets}.py, cli/main.py, tests/test_report_design.py, CHANGELOG.md, docs/DEVLOG.md.

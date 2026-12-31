@@ -1,25 +1,26 @@
 # Capability gaps
 
-T-MINUS v1.0.2 is a focused, read-only T-30 scanner. Its rules are verified against Frappe,
+T-MINUS v1.1.0 is a read-only T-30 scanner with a first set of T-14 site-data checks. Its rules are verified against Frappe,
 ERPNext and HRMS source, the Frappe v16 migration documentation, and the BWH *ERPNext Upgrade
 Playbook*. This document records the upgrade risks that need a later stage rather than pretending
 that a source scan can prove them safe.
 
-## Current v1.0.2 coverage
+## Current v1.1.0 coverage
 
 - YAML rules with source references, violation fixtures and clean fixtures.
 - Python, JavaScript, standard print-format templates, hooks, SQL text and app-packaging scans.
 - Baselines, targeted suppressions, CI exit codes, and text, JSON, HTML, PDF and SARIF reports.
 - Static checks for known framework, ERPNext and HRMS compatibility changes.
+- T-14 checks for item-tax JSON, records in removed DocTypes, saved Server and Client Scripts, and
+  Custom Field collisions with supplied v16 source.
 
 ## Planned capability gaps
 
 | Gap | Why source scanning cannot settle it | Planned stage |
 |---|---|---|
-| Invalid or upgrade-sensitive site data | Values live in the database, not in an app folder. | T-14 data checks |
+| Other invalid or upgrade-sensitive site data | Values live in the database, not in an app folder. | T-14 data checks |
 | Removed-DocType data survival | A real migration on a restored copy is needed to compare tables before and after migration. | T-7 trial |
-| Custom-field clashes with target standard fields | Requires the site's Custom Field records. | T-14 data checks |
-| Saved Server Scripts, Client Scripts and customisations | These are stored in the site database. | T-14 data checks |
+| Saved Print Formats and other database customisations | These are stored in the site database. | T-14 data checks |
 | Permission and ordering behaviour | Static code cannot prove runtime behaviour for real users and real data. | T-3 differential checks |
 | Migration warnings and partial failures | Only a complete `bench migrate` log on a restored site can show them. | T-7 trial |
 | Safe automated changes | Compatibility fixes need explicit review before any mutation. | Future codemods |

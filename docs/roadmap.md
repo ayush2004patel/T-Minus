@@ -23,11 +23,11 @@ Definition of done for v1.0: `pytest`, `ruff`, `mypy --strict` green in CI; a cl
 from the built wheel runs `tminus scan` and `tminus env`; the README states plainly what is
 and is not checked.
 
-## After v1.0.2
+## After v1.0
 
 | Release | Content |
 |---|---|
-| v1.1 | T-14 read-only data checks: invalid JSON, removed-DocType row counts, saved Server/Client Script coverage, and Custom Field collisions against supplied v16 source; assignment checks follow after source verification |
+| v1.1 (released as v1.1.0) | T-14 read-only data checks: invalid JSON, removed-DocType row counts, saved Server/Client Script coverage, and Custom Field collisions against supplied v16 source; redesigned HTML and PDF reports; incomplete-scan handling; assignment checks follow after source verification |
 | v1.2 | T-7 migrate runner and log analyzer: classify failures, clean-twice gate, table-survival comparison |
 | v1.3 | T-1 rehearsal timing and T-0 cutover checklist |
 | v2.0 | Thin Frappe app, T-3 differential tests (permission matrix, report numbers), `fix --apply` codemods, `rules generate` |

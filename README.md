@@ -51,18 +51,10 @@ T-MINUS requires Python 3.12 or newer.
 python3 -m pip install tminus
 ```
 
-The latest release on PyPI is **v1.0.2**. `tminus data`, the redesigned HTML and PDF reports, and
-the incomplete-scan handling described here are newer than that release. To use them now, install
-from GitHub:
+Check the installation:
 
 ```bash
-python3 -m pip install --force-reinstall "git+https://github.com/ayush2004patel/T-Minus.git"
-```
-
-`--force-reinstall` is needed because both versions are currently numbered 1.0.2. Check the
-installation; `data` is listed only in the newer version:
-
-```bash
+tminus --version
 tminus --help
 ```
 
@@ -129,13 +121,13 @@ The screenshots show a scan of `acme_retail`, a made-up sample app.
 **HTML**: one self-contained file that works offline, with search, severity filters, expandable
 findings, and a navigation sidebar.
 
-![HTML report executive summary for the acme_retail sample app](docs/images/html-report.png)
+![HTML report executive summary for the acme_retail sample app](https://raw.githubusercontent.com/ayush2004patel/T-Minus/main/docs/images/html-report.png)
 
-![HTML report findings filtered by a file name](docs/images/html-findings.png)
+![HTML report findings filtered by a file name](https://raw.githubusercontent.com/ayush2004patel/T-Minus/main/docs/images/html-findings.png)
 
 **PDF**: a paginated A4 document for sharing, with links from the overview to each finding.
 
-![First two pages of the PDF report for the acme_retail sample app](docs/images/pdf-report.png)
+![First two pages of the PDF report for the acme_retail sample app](https://raw.githubusercontent.com/ayush2004patel/T-Minus/main/docs/images/pdf-report.png)
 
 **Text** (the default) prints the same findings in the terminal:
 
@@ -349,7 +341,7 @@ For the release process, see [releasing](docs/releasing.md).
 
 ## Roadmap
 
-v1.1 is implemented on `main` but not released yet; the later stages are planned.
+v1.1 is the current release; the later stages are planned.
 
 | Release | Focus |
 |---|---|
